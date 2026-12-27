@@ -59,7 +59,7 @@ target_compile_definitions(
     _UNICODE
     NOMINMAX
     WIN32_LEAN_AND_MEAN
-    BEN10_BUILD_VERSION="0.4.0"
+    BEN10_BUILD_VERSION="0.5.0"
     BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
 )
 
