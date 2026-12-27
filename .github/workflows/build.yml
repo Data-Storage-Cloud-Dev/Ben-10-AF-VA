@@ -1,0 +1,113 @@
+name: Build Ben 10 AF VA (Windows x64 Release)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REXGLUE_VERSION: "0.16.1"
+  LLVM_VERSION: "22.1.8"
+
+jobs:
+  build-win-amd64:
+    name: Build Release (win-amd64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja, CMake and LLVM ${{ env.LLVM_VERSION }}
+        shell: pwsh
+        run: |
+          choco install ninja -y
+          if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+            choco install cmake -y
+          }
+
+          $installer = "LLVM-$env:LLVM_VERSION-win64.exe"
+          $llvmUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/$installer"
+          Write-Host "Downloading $llvmUrl ..."
+          Invoke-WebRequest -Uri $llvmUrl -OutFile "$env:RUNNER_TEMP\$installer"
+          $proc = Start-Process -FilePath "$env:RUNNER_TEMP\$installer" -ArgumentList "/S", "/D=C:\Program Files\LLVM" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "LLVM $env:LLVM_VERSION installer failed with exit code $($proc.ExitCode)"
+          }
+
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $llvmBin "clang++.exe") --version
+          cmake --version
+          ninja --version
+
+      - name: Download ReXGlue SDK ${{ env.REXGLUE_VERSION }} (win-amd64)
+        shell: pwsh
+        run: |
+          $zipName = "rexglue-sdk-$env:REXGLUE_VERSION-win-amd64.zip"
+          $sdkUrl = "https://github.com/rexglue/rexglue-sdk/releases/download/v$env:REXGLUE_VERSION/$zipName"
+          $zipPath = Join-Path $env:RUNNER_TEMP $zipName
+          $sdkDir = Join-Path $env:RUNNER_TEMP "rexglue-sdk"
+
+          Write-Host "Downloading $sdkUrl ..."
+          Invoke-WebRequest -Uri $sdkUrl -OutFile $zipPath
+          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+          7z x $zipPath "-o$sdkDir" -y | Out-Null
+
+          $sdkPrefix = Join-Path $sdkDir "win-amd64"
+          if (-not (Test-Path (Join-Path $sdkPrefix "lib\cmake\rexglue\rexglueConfig.cmake"))) {
+            throw "rexglueConfig.cmake not found under $sdkPrefix"
+          }
+          "REXGLUE_SDK_PREFIX=$($sdkPrefix -replace '\\', '/')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "SDK extracted to $sdkPrefix"
+
+      - name: Configure CMake (win-amd64)
+        shell: pwsh
+        working-directory: ben10_recomp
+        run: |
+          $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+          cmake --preset win-amd64 `
+            -DCMAKE_PREFIX_PATH="$env:REXGLUE_SDK_PREFIX" `
+            -DBEN10_USE_PREGENERATED=ON `
+            -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang.exe" `
+            -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang++.exe"
+
+      - name: Build Release (win-amd64)
+        shell: pwsh
+        working-directory: ben10_recomp
+        run: |
+          $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+          cmake --build --preset win-amd64-release --parallel
+
+      - name: Stage Release artifacts
+        shell: pwsh
+        run: |
+          $releaseDir = "ben10_recomp\out\build\win-amd64\Release"
+          $stageDir = "dist\ben10_recomp-win-amd64-release"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          if (-not (Test-Path (Join-Path $releaseDir "ben10_recomp.exe"))) {
+            throw "ben10_recomp.exe was not produced in $releaseDir"
+          }
+
+          Copy-Item (Join-Path $releaseDir "*.exe") -Destination $stageDir -Force
+          Copy-Item (Join-Path $releaseDir "*.dll") -Destination $stageDir -Force
+
+          Write-Host "=== Staged files ==="
+          Get-ChildItem $stageDir | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+
+      - name: Upload Release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10_recomp-win-amd64-release
+          path: dist/ben10_recomp-win-amd64-release/
+          if-no-files-found: error
+          retention-days: 14

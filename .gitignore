@@ -1,0 +1,92 @@
+# ==============================================================================
+# Proteção estrita contra assets proprietários, ISOs, SDKs e artefatos de build
+# ==============================================================================
+
+# Pastas de mídia do jogo, arquivos extraídos e SDKs/ferramentas locais
+/iso/
+/extracted/
+/rexglue-sdk*/
+/XenonRecomp-main/
+**/assets/
+**/$SystemUpdate/
+
+# Arquivos binários e proprietários de Xbox 360 / imagens de disco
+*.iso
+*.xiso
+*.xex
+*.xcp
+*.god
+*.stfs
+*.svod
+*.gdf
+*.xbe
+*.bin
+*.pak
+*.wad
+*.bik
+*.bink
+*.xma
+*.xma2
+*.xwb
+*.xsb
+*.xgs
+*.xpr
+*.dds
+*.fsb
+*.fev
+*.arc
+*.rkv
+*.big
+*.dat
+*.img
+*.cab
+*.zip
+*.7z
+*.rar
+AvatarAssetPack
+nxeart
+system.cnf
+
+# Artefatos temporários do codegen (mantém sources.cmake, shaders.cmake e *.cpp/*.h)
+ben10_recomp/generated/**/codegen.stamp
+ben10_recomp/generated/**/codegen.build.stamp
+ben10_recomp/generated/**/codegen.*.json
+ben10_recomp/generated/**/*.d
+
+# Pastas e arquivos de build / compilação
+out/
+build/
+dist/
+**/out/
+**/build/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+compile_commands.json
+*.ninja
+.ninja_deps
+.ninja_log
+
+# Binários compilados
+*.exe
+*.dll
+*.pdb
+*.lib
+*.obj
+*.o
+*.a
+*.so
+*.dylib
+*.ilk
+*.exp
+*.pch
+
+# IDEs e Sistema Operacional
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
