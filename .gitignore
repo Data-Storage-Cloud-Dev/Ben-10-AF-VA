@@ -5,6 +5,9 @@
 # Pastas de mídia do jogo, arquivos extraídos e SDKs/ferramentas locais
 /iso/
 /extracted/
+/logs/
+/saves/
+/config.json
 /rexglue-sdk*/
 /XenonRecomp-main/
 **/assets/
@@ -59,6 +62,7 @@ build/
 dist/
 **/out/
 **/build/
+/ben10_recomp-*/
 CMakeCache.txt
 CMakeFiles/
 CMakeUserPresets.json

@@ -69,7 +69,7 @@ jobs:
           "REXGLUE_SDK_PREFIX=$($sdkPrefix -replace '\\', '/')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "SDK extracted to $sdkPrefix"
 
-      - name: Configure CMake (win-amd64)
+      - name: Configure ben10_recomp (win-amd64)
         shell: pwsh
         working-directory: ben10_recomp
         run: |
@@ -80,29 +80,81 @@ jobs:
             -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang.exe" `
             -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang++.exe"
 
-      - name: Build Release (win-amd64)
+      - name: Build ben10_recomp Release (win-amd64)
         shell: pwsh
         working-directory: ben10_recomp
         run: |
           $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
           cmake --build --preset win-amd64-release --parallel
 
-      - name: Stage Release artifacts
+      - name: Configure and Build Ben10Launcher Release (win-amd64)
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+          cmake -S launcher -B launcher/out/build/win-amd64 -G "Ninja" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang.exe" `
+            -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang++.exe"
+          cmake --build launcher/out/build/win-amd64 --parallel
+
+      - name: Stage Release bundle (Launcher + Game + Runtime + Folders)
         shell: pwsh
         run: |
           $releaseDir = "ben10_recomp\out\build\win-amd64\Release"
+          $launcherExe = "launcher\out\build\win-amd64\Ben10Launcher.exe"
           $stageDir = "dist\ben10_recomp-win-amd64-release"
+
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "extracted") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "saves") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "logs") | Out-Null
 
           if (-not (Test-Path (Join-Path $releaseDir "ben10_recomp.exe"))) {
             throw "ben10_recomp.exe was not produced in $releaseDir"
           }
+          if (-not (Test-Path $launcherExe)) {
+            throw "Ben10Launcher.exe was not produced at $launcherExe"
+          }
 
+          Copy-Item $launcherExe -Destination $stageDir -Force
           Copy-Item (Join-Path $releaseDir "*.exe") -Destination $stageDir -Force
           Copy-Item (Join-Path $releaseDir "*.dll") -Destination $stageDir -Force
 
-          Write-Host "=== Staged files ==="
-          Get-ChildItem $stageDir | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+          @'
+          {
+            "game_root": "./extracted",
+            "saves_dir": "./saves",
+            "resolution": "1080p",
+            "resolution_scale": 1,
+            "window_mode": "borderless",
+            "fullscreen": true,
+            "vsync": true,
+            "unlock_fps": false,
+            "log_level": "normal"
+          }
+          '@ | Set-Content -Path (Join-Path $stageDir "config.json") -Encoding utf8
+
+          @'
+          Coloque aqui os arquivos extraidos da sua copia legal do jogo
+          "Ben 10: Alien Force - Vilgax Attacks" (Xbox 360), garantindo que
+          o arquivo "default.xex" fique diretamente dentro desta pasta:
+
+            extracted\default.xex
+
+          Depois basta abrir o "Ben10Launcher.exe" na pasta raiz.
+          '@ | Set-Content -Path (Join-Path $stageDir "extracted\README.txt") -Encoding utf8
+
+          @'
+          Esta pasta armazena os saves, perfis e caches locais gerados pelo jogo.
+          '@ | Set-Content -Path (Join-Path $stageDir "saves\README.txt") -Encoding utf8
+
+          @'
+          Logs da sessao atual sao gravados automaticamente em "latest.log".
+          As ultimas 5 execucoes anteriores sao mantidas em "log_YYYYMMDD_HHMMSS.log".
+          '@ | Set-Content -Path (Join-Path $stageDir "logs\README.txt") -Encoding utf8
+
+          Write-Host "=== Staged package contents ==="
+          Get-ChildItem $stageDir -Recurse | Select-Object FullName, @{N='MB';E={if ($_.PSIsContainer) { '' } else { [math]::Round($_.Length/1MB,2) }}} | Format-Table -AutoSize
 
       - name: Upload Release artifact
         uses: actions/upload-artifact@v4

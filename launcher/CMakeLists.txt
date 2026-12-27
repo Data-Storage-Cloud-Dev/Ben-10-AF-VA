@@ -1,0 +1,78 @@
+cmake_minimum_required(VERSION 3.25)
+project(Ben10Launcher LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+
+FetchContent_Declare(
+  imgui
+  URL https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.zip
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(
+  imgui_dx11 STATIC
+  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+)
+target_include_directories(
+  imgui_dx11 PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends
+)
+
+# Capture short git commit hash for diagnostics banner
+set(BEN10_GIT_COMMIT "unknown")
+find_package(Git QUIET)
+if (Git_FOUND)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE _git_hash
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  if (_git_hash)
+    set(BEN10_GIT_COMMIT "${_git_hash}")
+  endif ()
+endif ()
+
+set(BEN10_SHARED_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ben10_recomp/src")
+
+add_executable(
+  Ben10Launcher WIN32
+  src/main.cpp
+  "${BEN10_SHARED_CONFIG_DIR}/app_config.cpp"
+)
+
+target_include_directories(Ben10Launcher PRIVATE "${BEN10_SHARED_CONFIG_DIR}")
+
+target_compile_definitions(
+  Ben10Launcher
+  PRIVATE
+    UNICODE
+    _UNICODE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    BEN10_BUILD_VERSION="0.2.0"
+    BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
+)
+
+target_link_libraries(
+  Ben10Launcher
+  PRIVATE
+    imgui_dx11
+    d3d11
+    dxgi
+    dwmapi
+    shell32
+    ole32
+    uuid
+    user32
+    gdi32
+)

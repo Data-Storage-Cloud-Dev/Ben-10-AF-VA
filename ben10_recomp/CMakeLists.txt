@@ -30,8 +30,28 @@ if (NOT BEN10_USE_PREGENERATED
   set(BEN10_USE_PREGENERATED ON)
 endif ()
 
+# Capture short git commit hash for runtime startup log header
+set(BEN10_GIT_COMMIT "unknown")
+find_package(Git QUIET)
+if (Git_FOUND)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE _ben10_git_hash
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  if (_ben10_git_hash)
+    set(BEN10_GIT_COMMIT "${_ben10_git_hash}")
+  endif ()
+endif ()
+
 # Host sources. src/main.cpp stays on the executable.
-set(BEN10RECOMP_HOST_SOURCES src/ben10_recomp_hooks.cpp)
+set(BEN10RECOMP_HOST_SOURCES
+    src/ben10_recomp_hooks.cpp
+    src/app_config.cpp
+    src/diagnostics.cpp
+)
 
 if (BEN10_USE_PREGENERATED)
   rexglue_recomp_options(REXGLUE_RECOMP_OPTIONS REXGLUE_RECOMP_OPTIMIZED)
@@ -46,6 +66,13 @@ if (BEN10_USE_PREGENERATED)
   target_include_directories(
     ben10_recomp_common
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src ${_ben10_output_dir}
+  )
+  target_compile_definitions(
+    ben10_recomp_common
+    PRIVATE
+      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
+      REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
   target_link_libraries(ben10_recomp_common PRIVATE rex::sdk)
 
@@ -71,7 +98,16 @@ if (BEN10_USE_PREGENERATED)
     ben10_recomp
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src ${_ben10_output_dir}
   )
+  target_compile_definitions(
+    ben10_recomp
+    PRIVATE
+      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
+  )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
+  if (WIN32)
+    target_link_libraries(ben10_recomp PRIVATE dxgi)
+  endif ()
   if (REXGLUE_SHADER_CACHE_SOURCE)
     target_sources(ben10_recomp PRIVATE ${REXGLUE_SHADER_CACHE_SOURCE})
   endif ()
@@ -87,6 +123,13 @@ else ()
   # OBJECT and never STATIC, an archive drops the REX_EXPORT symbols.
   add_library(ben10_recomp_common OBJECT ${BEN10RECOMP_HOST_SOURCES})
   rexglue_setup_host_library(ben10_recomp_common)
+  target_compile_definitions(
+    ben10_recomp_common
+    PRIVATE
+      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
+      REXGLUE_BUILD_CONFIG="$<CONFIG>"
+  )
 
   if (WIN32)
     add_executable(ben10_recomp WIN32 src/main.cpp)
@@ -95,5 +138,14 @@ else ()
   endif ()
 
   rexglue_setup_target(ben10_recomp)
+  target_compile_definitions(
+    ben10_recomp
+    PRIVATE
+      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
+  )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)
+  if (WIN32)
+    target_link_libraries(ben10_recomp PRIVATE dxgi)
+  endif ()
 endif ()
