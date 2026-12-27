@@ -71,7 +71,15 @@ class Ben10RecompApp : public rex::app::TitleApp {
     ApplyTitleSetting(settings, "app.user_root", ben10::PathToUtf8(resolved_saves_dir));
     ApplyTitleSetting(settings, "title.game_root", ben10::PathToUtf8(resolved_game_root));
 
-    // 4. Configure display, resolution scale, fullscreen/borderless and FPS/VSync
+    // 4. Enumerate hardware GPUs and select dedicated GPU (highest VRAM) or user override
+    const ben10::SystemInfo sys = ben10::CollectSystemInfo();
+    const int active_gpu_adapter =
+        ben10::SelectPreferredGpuAdapterIndex(sys, config_.gpu_adapter);
+    if (active_gpu_adapter >= 0) {
+      ApplyTitleSetting(settings, "gpu.d3d12.adapter", std::to_string(active_gpu_adapter));
+    }
+
+    // 5. Configure display, resolution scale, fullscreen/borderless and FPS/VSync
     int win_w = 1920;
     int win_h = 1080;
     ben10::ResolutionPresetToSize(config_.resolution, win_w, win_h);
@@ -105,7 +113,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
       ApplyTitleSetting(settings, "gpu.frame_limit", "0.0");
     }
 
-    // 5. Configure log verbosity (ensure stubs, shader errors, and I/O errors are always visible)
+    // 6. Configure log verbosity (ensure stubs, shader errors, and I/O errors are always visible)
     if (config_.log_level == "verbose") {
       ApplyTitleSetting(settings, "log.level", "debug");
       ApplyTitleSetting(settings, "log.categories.kernel", "dev");
@@ -121,14 +129,13 @@ class Ben10RecompApp : public rex::app::TitleApp {
       ApplyTitleSetting(settings, "log.categories.filesystem", "info");
     }
 
-    // 6. Install crash address describer (maps faults & PPC LR to sub_XXXXXXXX) and diagnostic sink
+    // 7. Install crash address describer (maps faults & PPC LR to sub_XXXXXXXX) and diagnostic sink
     ben10::InstallCrashDiagnostics();
     diag_sink_guard_.emplace(REX_LOGGER().AddSink(diag_sink_));
 
-    // 7. Write structured startup diagnostic header (buffered into latest.log at file open)
-    const ben10::SystemInfo sys = ben10::CollectSystemInfo();
-    ben10::LogStartupHeader(sys, config_, config_path, resolved_game_root, resolved_saves_dir,
-                            rotation);
+    // 8. Write structured startup diagnostic header (buffered into latest.log at file open)
+    ben10::LogStartupHeader(sys, config_, active_gpu_adapter, config_path, resolved_game_root,
+                            resolved_saves_dir, rotation);
     if (!loaded && std::filesystem::exists(config_path)) {
       REXLOG_WARN("Failed to parse config.json ({}); using defaults", cfg_err);
     }

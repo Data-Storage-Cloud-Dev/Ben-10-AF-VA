@@ -282,6 +282,7 @@ SystemInfo CollectSystemInfo() {
           // Skip software WARP unless it's the only adapter
           if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
             GpuAdapterInfo gpu;
+            gpu.dxgi_index = idx;
             gpu.name = PathToUtf8(std::filesystem::path(desc.Description));
             gpu.vendor_id = desc.VendorId;
             gpu.device_id = desc.DeviceId;
@@ -294,11 +295,44 @@ SystemInfo CollectSystemInfo() {
     }
     factory->Release();
   }
+
+  // Sort GPUs by highest dedicated VRAM first (preferring discrete NVIDIA/AMD on ties)
+  auto vendor_rank = [](uint32_t vid) -> int {
+    if (vid == 0x10DE || vid == 0x1002) {  // NVIDIA / AMD
+      return 2;
+    }
+    if (vid == 0x8086) {  // Intel
+      return 1;
+    }
+    return 0;
+  };
+  std::sort(info.gpus.begin(), info.gpus.end(),
+            [&](const GpuAdapterInfo& a, const GpuAdapterInfo& b) {
+              if (a.vram_mb != b.vram_mb) {
+                return a.vram_mb > b.vram_mb;
+              }
+              const int ra = vendor_rank(a.vendor_id);
+              const int rb = vendor_rank(b.vendor_id);
+              if (ra != rb) {
+                return ra > rb;
+              }
+              return a.dxgi_index < b.dxgi_index;
+            });
 #else
   info.os_version = "Non-Windows";
 #endif
 
   return info;
+}
+
+int SelectPreferredGpuAdapterIndex(const SystemInfo& sys, int requested_adapter) {
+  if (requested_adapter >= 0) {
+    return requested_adapter;
+  }
+  if (!sys.gpus.empty()) {
+    return static_cast<int>(sys.gpus.front().dxgi_index);
+  }
+  return -1;
 }
 
 void InitializeGuestSymbolLookup() {
@@ -318,7 +352,7 @@ void UninstallCrashDiagnostics() {
   rex::platform::SetCrashAddressDescriber(nullptr);
 }
 
-void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg,
+void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg, int active_gpu_adapter,
                       const std::filesystem::path& config_path,
                       const std::filesystem::path& resolved_game_root,
                       const std::filesystem::path& resolved_saves_dir,
@@ -341,8 +375,10 @@ void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg,
   } else {
     for (size_t i = 0; i < sys.gpus.size(); ++i) {
       const auto& gpu = sys.gpus[i];
-      REXLOG_INFO(" GPU [{}]     : {} (VID:0x{:04X} DID:0x{:04X}, VRAM: {} MB)", i, gpu.name,
-                  gpu.vendor_id, gpu.device_id, gpu.vram_mb);
+      const bool is_selected = (static_cast<int>(gpu.dxgi_index) == active_gpu_adapter);
+      REXLOG_INFO(" GPU [DXGI#{}]: {} (VID:0x{:04X} DID:0x{:04X}, VRAM: {} MB){}",
+                  gpu.dxgi_index, gpu.name, gpu.vendor_id, gpu.device_id, gpu.vram_mb,
+                  is_selected ? "  <-- SELECTED" : "");
     }
   }
 
@@ -359,9 +395,10 @@ void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg,
   }
   REXLOG_INFO(
       " Video/Perf  : resolution={} ({}x{}) | scale={}x | mode={} | vsync={} | unlock_fps={} | "
-      "log_level={}",
+      "gpu_adapter={} (effective DXGI#{}) | log_level={}",
       cfg.resolution, win_w, win_h, cfg.resolution_scale, cfg.window_mode,
-      cfg.vsync ? "on" : "off", cfg.unlock_fps ? "on" : "off", cfg.log_level);
+      cfg.vsync ? "on" : "off", cfg.unlock_fps ? "on" : "off", cfg.gpu_adapter, active_gpu_adapter,
+      cfg.log_level);
   REXLOG_INFO("======================================================================");
 }
 

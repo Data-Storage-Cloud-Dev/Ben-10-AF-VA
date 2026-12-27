@@ -352,6 +352,10 @@ void NormalizeConfig(AppConfig& cfg) {
   std::string ll = ToLowerAscii(cfg.log_level);
   cfg.log_level = (ll == "verbose" || ll == "debug" || ll == "dev" || ll == "trace") ? "verbose"
                                                                                       : "normal";
+
+  if (cfg.gpu_adapter < -1 || cfg.gpu_adapter > 15) {
+    cfg.gpu_adapter = -1;
+  }
 }
 
 void ResolutionPresetToSize(const std::string& preset, int& width, int& height) {
@@ -430,6 +434,10 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
       it != values.end() && it->second.kind == JsonValue::Kind::kString) {
     cfg.log_level = it->second.str_val;
   }
+  if (auto it = values.find("gpu_adapter");
+      it != values.end() && it->second.kind == JsonValue::Kind::kInt) {
+    cfg.gpu_adapter = it->second.int_val;
+  }
 
   NormalizeConfig(cfg);
   out_cfg = std::move(cfg);
@@ -461,7 +469,8 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
       << "  \"fullscreen\": " << (cfg.fullscreen ? "true" : "false") << ",\n"
       << "  \"vsync\": " << (cfg.vsync ? "true" : "false") << ",\n"
       << "  \"unlock_fps\": " << (cfg.unlock_fps ? "true" : "false") << ",\n"
-      << "  \"log_level\": \"" << EscapeJsonString(cfg.log_level) << "\"\n"
+      << "  \"log_level\": \"" << EscapeJsonString(cfg.log_level) << "\",\n"
+      << "  \"gpu_adapter\": " << cfg.gpu_adapter << "\n"
       << "}\n";
 
   if (!out.good()) {

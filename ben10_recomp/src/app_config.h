@@ -15,6 +15,7 @@ struct AppConfig {
   bool vsync = true;
   bool unlock_fps = false;
   std::string log_level = "normal";        // "normal", "verbose"
+  int gpu_adapter = -1;                    // -1 = Auto (maior VRAM dedicada), >=0 = indice DXGI
 };
 
 std::string PathToUtf8(const std::filesystem::path& path);

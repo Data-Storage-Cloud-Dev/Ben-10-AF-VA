@@ -43,6 +43,12 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam,
                                                              LPARAM lParam);
 
+// Force discrete high-performance GPU on hybrid NVIDIA Optimus / AMD PowerXpress laptops
+extern "C" {
+__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 namespace {
 
 // Direct3D 11 globals
@@ -238,7 +244,66 @@ std::string DescribeExitCode(DWORD code) {
   }
 }
 
-std::string QueryHostSummary() {
+struct DetectedGpu {
+  uint32_t dxgi_index = 0;
+  std::string name;
+  uint32_t vendor_id = 0;
+  uint32_t device_id = 0;
+  uint64_t vram_mb = 0;
+};
+
+std::vector<DetectedGpu> EnumerateHardwareGpus() {
+  std::vector<DetectedGpu> gpus;
+  IDXGIFactory1* factory = nullptr;
+  if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) &&
+      factory) {
+    for (UINT i = 0;; ++i) {
+      IDXGIAdapter1* adapter = nullptr;
+      if (factory->EnumAdapters1(i, &adapter) == DXGI_ERROR_NOT_FOUND) {
+        break;
+      }
+      if (adapter) {
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
+          DetectedGpu gpu;
+          gpu.dxgi_index = i;
+          gpu.name = ben10::PathToUtf8(std::filesystem::path(desc.Description));
+          gpu.vendor_id = desc.VendorId;
+          gpu.device_id = desc.DeviceId;
+          gpu.vram_mb = static_cast<uint64_t>(desc.DedicatedVideoMemory) / (1024ull * 1024ull);
+          gpus.push_back(std::move(gpu));
+        }
+        adapter->Release();
+      }
+    }
+    factory->Release();
+  }
+
+  auto vendor_rank = [](uint32_t vid) -> int {
+    if (vid == 0x10DE || vid == 0x1002) {  // NVIDIA / AMD discrete
+      return 2;
+    }
+    if (vid == 0x8086) {  // Intel
+      return 1;
+    }
+    return 0;
+  };
+
+  std::sort(gpus.begin(), gpus.end(), [&](const DetectedGpu& a, const DetectedGpu& b) {
+    if (a.vram_mb != b.vram_mb) {
+      return a.vram_mb > b.vram_mb;
+    }
+    const int ra = vendor_rank(a.vendor_id);
+    const int rb = vendor_rank(b.vendor_id);
+    if (ra != rb) {
+      return ra > rb;
+    }
+    return a.dxgi_index < b.dxgi_index;
+  });
+  return gpus;
+}
+
+std::string QueryHostSummary(const std::vector<DetectedGpu>& gpus) {
   std::string os_str = "Windows x64";
   using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
   if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
@@ -265,28 +330,14 @@ std::string QueryHostSummary() {
     ram_mb = mem.ullTotalPhys / (1024ull * 1024ull);
   }
 
-  std::string gpu_str = "Desconhecida";
-  IDXGIFactory1* factory = nullptr;
-  if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) &&
-      factory) {
-    for (UINT i = 0;; ++i) {
-      IDXGIAdapter1* adapter = nullptr;
-      if (factory->EnumAdapters1(i, &adapter) == DXGI_ERROR_NOT_FOUND) {
-        break;
-      }
-      if (adapter) {
-        DXGI_ADAPTER_DESC1 desc{};
-        if (SUCCEEDED(adapter->GetDesc1(&desc)) && (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
-          gpu_str = std::format("{} ({} MB VRAM)",
-                                ben10::PathToUtf8(std::filesystem::path(desc.Description)),
-                                static_cast<uint64_t>(desc.DedicatedVideoMemory) / (1024ull * 1024ull));
-          adapter->Release();
-          break;
-        }
-        adapter->Release();
-      }
+  std::string gpu_str = "Nenhuma GPU hardware detectada";
+  if (!gpus.empty()) {
+    const auto& primary = gpus.front();
+    gpu_str = std::format("{} ({} MB VRAM) [DXGI #{}]", primary.name, primary.vram_mb,
+                          primary.dxgi_index);
+    if (gpus.size() > 1) {
+      gpu_str += std::format(" (+{} outra{})", gpus.size() - 1, gpus.size() > 2 ? "s" : "");
     }
-    factory->Release();
   }
 
   return std::format("OS: {} | CPU threads: {} | RAM: {} MB | GPU: {}", os_str,
@@ -330,6 +381,7 @@ struct LauncherState {
   std::array<char, 512> game_root_buf{};
   std::array<char, 512> saves_dir_buf{};
 
+  std::vector<DetectedGpu> detected_gpus;
   std::string host_summary;
   std::string toast_msg;
   bool toast_is_error = false;
@@ -417,10 +469,22 @@ struct LauncherState {
     ss << "- **Launcher Build:** v" << BEN10_BUILD_VERSION << " (commit `" << BEN10_GIT_COMMIT
        << "`)\n";
     ss << "- **Host:** " << host_summary << "\n";
+    if (!detected_gpus.empty()) {
+      ss << "- **GPUs DXGI detectadas:** ";
+      for (size_t i = 0; i < detected_gpus.size(); ++i) {
+        const auto& g = detected_gpus[i];
+        if (i > 0) {
+          ss << "; ";
+        }
+        ss << g.name << " (" << g.vram_mb << " MB, DXGI #" << g.dxgi_index << ")";
+      }
+      ss << "\n";
+    }
     ss << "- **Config:** resolution=`" << config.resolution << "` scale=`"
        << config.resolution_scale << "x` mode=`" << config.window_mode
        << "` vsync=`" << (config.vsync ? "true" : "false") << "` unlock_fps=`"
-       << (config.unlock_fps ? "true" : "false") << "` log_level=`" << config.log_level << "`\n";
+       << (config.unlock_fps ? "true" : "false") << "` gpu_adapter=`" << config.gpu_adapter
+       << "` log_level=`" << config.log_level << "`\n";
     if (show_crash_banner) {
       ss << "- **Último Exit Code:** `" << last_exit_code << "` (`0x" << std::hex << std::uppercase
          << last_exit_code << std::dec << "` — " << DescribeExitCode(last_exit_code) << ")\n";
@@ -599,8 +663,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
   RegisterClassExW(&wc);
 
-  const int init_w = 960;
-  const int init_h = 680;
+  const int init_w = 980;
+  const int init_h = 760;
   const int screen_w = GetSystemMetrics(SM_CXSCREEN);
   const int screen_h = GetSystemMetrics(SM_CYSCREEN);
   const int pos_x = std::max(40, (screen_w - init_w) / 2);
@@ -671,7 +735,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   state.logs_dir = state.exe_dir / "logs";
   state.latest_log_path = state.logs_dir / "latest.log";
   state.game_exe_path = state.exe_dir / "ben10_recomp.exe";
-  state.host_summary = QueryHostSummary();
+  state.detected_gpus = EnumerateHardwareGpus();
+  state.host_summary = QueryHostSummary(state.detected_gpus);
 
   std::string load_err;
   if (!ben10::LoadAppConfig(state.config_path, state.config, load_err)) {
@@ -819,8 +884,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
       if (ImGui::BeginTabItem("Jogar & Configuracoes", nullptr, tab0_flags)) {
         ImGui::Spacing();
 
-        // Card: Pastas do Jogo e Saves
-        ImGui::BeginChild("##PathsCard", ImVec2(0, 152), ImGuiChildFlags_Borders);
+        // Card: Pastas do Jogo e Saves (auto-sized so no controls are ever clipped)
+        ImGui::BeginChild("##PathsCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
         ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f), "Arquivos do Jogo & Saves");
         ImGui::Separator();
 
@@ -866,8 +932,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
         ImGui::Spacing();
 
-        // Card: Video, Desempenho e Log
-        ImGui::BeginChild("##VideoCard", ImVec2(0, 0), ImGuiChildFlags_Borders);
+        // Card: Video, Desempenho e Log (auto-sized inside scrollable tab area)
+        ImGui::BeginChild("##VideoCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
         ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
                            "Video, Desempenho e Depuracao");
         ImGui::Separator();
@@ -875,6 +942,59 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (ImGui::BeginTable("##SettingsGrid", 2, ImGuiTableFlags_SizingStretchProp)) {
           ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 230.0f);
           ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch);
+
+          // GPU Adapter selector
+          ImGui::TableNextRow();
+          ImGui::TableSetColumnIndex(0);
+          ImGui::AlignTextToFramePadding();
+          ImGui::Text("Adaptador Grafico (GPU):");
+          ImGui::TableSetColumnIndex(1);
+          std::string gpu_preview = "Automatico (Priorizar GPU Dedicada)";
+          if (state.config.gpu_adapter == -1 && !state.detected_gpus.empty()) {
+            const auto& top = state.detected_gpus.front();
+            gpu_preview =
+                std::format("Automatico -> {} ({} MB)", top.name, top.vram_mb);
+          } else if (state.config.gpu_adapter >= 0) {
+            bool found = false;
+            for (const auto& g : state.detected_gpus) {
+              if (static_cast<int>(g.dxgi_index) == state.config.gpu_adapter) {
+                gpu_preview = std::format("{} ({} MB) [DXGI #{}]", g.name, g.vram_mb,
+                                          g.dxgi_index);
+                found = true;
+                break;
+              }
+            }
+            if (!found) {
+              gpu_preview = std::format("DXGI Adapter #{}", state.config.gpu_adapter);
+            }
+          }
+          ImGui::SetNextItemWidth(std::min(460.0f, ImGui::GetContentRegionAvail().x));
+          if (ImGui::BeginCombo("##GpuAdapterCombo", gpu_preview.c_str())) {
+            const bool auto_selected = (state.config.gpu_adapter == -1);
+            std::string auto_label = "Automatico (Priorizar GPU Dedicada)";
+            if (!state.detected_gpus.empty()) {
+              const auto& top = state.detected_gpus.front();
+              auto_label = std::format("Automatico -> {} ({} MB)", top.name, top.vram_mb);
+            }
+            if (ImGui::Selectable(auto_label.c_str(), auto_selected)) {
+              state.config.gpu_adapter = -1;
+            }
+            if (auto_selected) {
+              ImGui::SetItemDefaultFocus();
+            }
+            for (const auto& g : state.detected_gpus) {
+              const bool is_sel = (state.config.gpu_adapter == static_cast<int>(g.dxgi_index));
+              std::string label =
+                  std::format("{} ({} MB VRAM) [DXGI #{}]", g.name, g.vram_mb, g.dxgi_index);
+              if (ImGui::Selectable(label.c_str(), is_sel)) {
+                state.config.gpu_adapter = static_cast<int>(g.dxgi_index);
+              }
+              if (is_sel) {
+                ImGui::SetItemDefaultFocus();
+              }
+            }
+            ImGui::EndCombo();
+          }
 
           // Resolution preset
           ImGui::TableNextRow();
@@ -967,7 +1087,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         }
 
         ImGui::Spacing();
-        ImGui::TextDisabled("%s", state.host_summary.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", state.host_summary.c_str());
+        ImGui::PopStyleColor();
         ImGui::EndChild();
 
         ImGui::EndTabItem();

@@ -14,6 +14,7 @@
 namespace ben10 {
 
 struct GpuAdapterInfo {
+  uint32_t dxgi_index = 0;
   std::string name;
   uint32_t vendor_id = 0;
   uint32_t device_id = 0;
@@ -47,12 +48,13 @@ struct LogRotationResult {
 
 LogRotationResult RotateLogs(const std::filesystem::path& logs_dir, size_t max_history = 5);
 SystemInfo CollectSystemInfo();
+int SelectPreferredGpuAdapterIndex(const SystemInfo& sys, int requested_adapter);
 
 void InitializeGuestSymbolLookup();
 void InstallCrashDiagnostics();
 void UninstallCrashDiagnostics();
 
-void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg,
+void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg, int active_gpu_adapter,
                       const std::filesystem::path& config_path,
                       const std::filesystem::path& resolved_game_root,
                       const std::filesystem::path& resolved_saves_dir,

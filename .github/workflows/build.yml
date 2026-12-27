@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
@@ -21,10 +23,14 @@ jobs:
     name: Build Release (win-amd64)
     runs-on: windows-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Ninja, CMake and LLVM ${{ env.LLVM_VERSION }}
         shell: pwsh
@@ -97,12 +103,13 @@ jobs:
             -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang++.exe"
           cmake --build launcher/out/build/win-amd64 --parallel
 
-      - name: Stage Release bundle (Launcher + Game + Runtime + Folders)
+      - name: Stage Release bundle and create ZIP package
         shell: pwsh
         run: |
           $releaseDir = "ben10_recomp\out\build\win-amd64\Release"
           $launcherExe = "launcher\out\build\win-amd64\Ben10Launcher.exe"
           $stageDir = "dist\ben10_recomp-win-amd64-release"
+          $zipPath = "dist\ben10_recomp-win-amd64-release.zip"
 
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "extracted") | Out-Null
@@ -130,7 +137,8 @@ jobs:
             "fullscreen": true,
             "vsync": true,
             "unlock_fps": false,
-            "log_level": "normal"
+            "log_level": "normal",
+            "gpu_adapter": -1
           }
           '@ | Set-Content -Path (Join-Path $stageDir "config.json") -Encoding utf8
 
@@ -153,13 +161,50 @@ jobs:
           As ultimas 5 execucoes anteriores sao mantidas em "log_YYYYMMDD_HHMMSS.log".
           '@ | Set-Content -Path (Join-Path $stageDir "logs\README.txt") -Encoding utf8
 
+          if (Test-Path $zipPath) {
+            Remove-Item $zipPath -Force
+          }
+          7z a -tzip $zipPath ".\$stageDir\*" | Out-Null
+          if (-not (Test-Path $zipPath)) {
+            throw "Failed to create release archive $zipPath"
+          }
+
           Write-Host "=== Staged package contents ==="
           Get-ChildItem $stageDir -Recurse | Select-Object FullName, @{N='MB';E={if ($_.PSIsContainer) { '' } else { [math]::Round($_.Length/1MB,2) }}} | Format-Table -AutoSize
+          Get-Item $zipPath | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
 
-      - name: Upload Release artifact
+      - name: Upload Release artifact (Actions)
         uses: actions/upload-artifact@v4
         with:
           name: ben10_recomp-win-amd64-release
           path: dist/ben10_recomp-win-amd64-release/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Update floating latest tag (branch builds)
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "$env:TARGET_SHA"
+          git push -f origin refs/tags/latest
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Ben 10 AF VA {0} (Windows x64)', github.ref_name) || 'Ben 10 AF VA — Latest Windows x64 Build' }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+          generate_release_notes: true
+          body: |
+            Build Windows x64 Release do **Ben 10: Alien Force - Vilgax Attacks** (ReXGlue SDK ${{ env.REXGLUE_VERSION }}) com `Ben10Launcher.exe` e `ben10_recomp.exe`.
+
+            - **Commit:** `${{ github.sha }}`
+            - **Como usar:** extraia `ben10_recomp-win-amd64-release.zip`, coloque os arquivos extraídos do jogo (`default.xex`) em `extracted/` e abra `Ben10Launcher.exe`.
+          files: |
+            dist/ben10_recomp-win-amd64-release.zip
