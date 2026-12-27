@@ -96,3 +96,5 @@ compile_commands.json
 *.suo
 .DS_Store
 Thumbs.db
+
+*.apk
