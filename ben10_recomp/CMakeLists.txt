@@ -72,7 +72,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.4.0"
+      BEN10_BUILD_VERSION="0.5.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -103,7 +103,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.4.0"
+      BEN10_BUILD_VERSION="0.5.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
@@ -128,7 +128,7 @@ else ()
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.4.0"
+      BEN10_BUILD_VERSION="0.5.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -143,7 +143,7 @@ else ()
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.4.0"
+      BEN10_BUILD_VERSION="0.5.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)

@@ -253,7 +253,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
       }
     }
 
-    if (config_.skip_intro) {
+    if (config_.skip_intro || config_.colors.enabled) {
       std::filesystem::path target_root = resolved_game_root_;
       if (auto cli_root = GetCommandLine().Get("title.game_root"); cli_root && !cli_root->empty()) {
         target_root = ben10::Utf8ToPath(std::string(*cli_root));
@@ -262,7 +262,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
         target_root = ben10::Utf8ToPath(std::string(*old_cli));
       }
 
-      if (auto provider = ben10::CreateSkipIntroGameProvider(target_root)) {
+      if (auto provider = ben10::CreateBen10GameProvider(target_root, config_.skip_intro, config_.colors)) {
         return rex::Ok(std::move(provider));
       }
     }
