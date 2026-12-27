@@ -1,4 +1,4 @@
-// ben10_recomp - ReXGlue Recompiled Project
+// ben10_recomp - ReXGlue Recompiled Project (Ben 10: Alien Force - Vilgax Attacks, Title ID 445007F1)
 
 #include <filesystem>
 #include <format>
@@ -79,10 +79,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
     const std::filesystem::path logs_dir = exe_dir / "logs";
     const std::filesystem::path config_path = exe_dir / "config.json";
 
-    // 1. Rotate ./logs/latest.log -> ./logs/log_YYYYMMDD_HHMMSS.log (keep last 5)
     const ben10::LogRotationResult rotation = ben10::RotateLogs(logs_dir, 5);
 
-    // 2. Load ./config.json (or create a default config.json on first run)
     std::string cfg_err;
     bool loaded = ben10::LoadAppConfig(config_path, config_, cfg_err);
     if (!loaded) {
@@ -96,28 +94,60 @@ class Ben10RecompApp : public rex::app::TitleApp {
     resolved_game_root_ = ben10::ResolvePathRelativeTo(exe_dir, config_.game_root);
     resolved_saves_dir_ = ben10::ResolvePathRelativeTo(exe_dir, config_.saves_dir);
     resolved_mods_dir_ = ben10::ResolvePathRelativeTo(exe_dir, config_.mods_dir);
+    const std::filesystem::path resolved_update_dir = exe_dir / "update";
 
     std::error_code ec;
     std::filesystem::create_directories(resolved_saves_dir_, ec);
     std::filesystem::create_directories(resolved_mods_dir_, ec);
+    std::filesystem::create_directories(resolved_update_dir, ec);
 
-    // 3. Configure ReXGlue paths and rotating log file (Title layer so CLI overrides still work)
     ApplyTitleSetting(settings, "app.root", ben10::PathToUtf8(exe_dir));
     ApplyTitleSetting(settings, "app.log_root", ben10::PathToUtf8(logs_dir));
     ApplyTitleSetting(settings, "log.file", "true");
     ApplyTitleSetting(settings, "log.file_name", ben10::PathToUtf8(rotation.latest_log_path));
-    ApplyTitleSetting(settings, "log.flush_level", "warn");
-    ApplyTitleSetting(settings, "log.flush_interval", "1");
+    ApplyTitleSetting(settings, "log.flush_level", "error");
+    ApplyTitleSetting(settings, "log.flush_interval", "5");
 
     ApplyTitleSetting(settings, "app.user_root", ben10::PathToUtf8(resolved_saves_dir_));
     ApplyTitleSetting(settings, "title.game_root", ben10::PathToUtf8(resolved_game_root_));
+    // Mount an empty (or user-populated) update/ directory so Vicious Engine's UPDATE:\ probes
+    // resolve cleanly instead of logging 100+ filesystem ERRORs and flushing disk logs mid-frame.
+    ApplyTitleSetting(settings, "title.update_root", ben10::PathToUtf8(resolved_update_dir));
 
-    // 4. Enumerate hardware GPUs and select dedicated GPU (highest VRAM) or user override
     const ben10::SystemInfo sys = ben10::CollectSystemInfo();
     const int active_gpu_adapter =
         ben10::SelectPreferredGpuAdapterIndex(sys, config_.gpu_adapter);
-    if (active_gpu_adapter >= 0) {
-      ApplyTitleSetting(settings, "gpu.d3d12.adapter", std::to_string(active_gpu_adapter));
+
+    ApplyTitleSetting(settings, "gpu.driver", config_.gpu_driver);
+    ApplyTitleSetting(settings, "gpu.xenos.async_shader_compilation", "true");
+    ApplyTitleSetting(settings, "gpu.xenos.store_shaders", "true");
+    ApplyTitleSetting(settings, "gpu.xenos.readback_resolve", "none");
+
+    if (config_.fast_gpu_mode) {
+      ApplyTitleSetting(settings, "gpu.xenos.readback_memexport", "false");
+      ApplyTitleSetting(settings, "gpu.anisotropic_override", "2");
+    }
+
+    if (config_.gpu_driver == "vulkan") {
+      if (config_.gpu_adapter >= 0) {
+        ApplyTitleSetting(settings, "gpu.vulkan.device", std::to_string(config_.gpu_adapter));
+      }
+      ApplyTitleSetting(settings, "gpu.vulkan.dynamic_rendering", "true");
+      ApplyTitleSetting(settings, "gpu.vulkan.async_skip_incomplete_frames", "true");
+      if (config_.fast_gpu_mode) {
+        ApplyTitleSetting(settings, "gpu.vulkan.readback_memexport", "false");
+        ApplyTitleSetting(settings, "gpu.vulkan.readback_resolve", "false");
+      }
+    } else {
+      if (active_gpu_adapter >= 0) {
+        ApplyTitleSetting(settings, "gpu.d3d12.adapter", std::to_string(active_gpu_adapter));
+      }
+      ApplyTitleSetting(settings, "gpu.d3d12.allow_tearing", "true");
+      ApplyTitleSetting(settings, "gpu.d3d12.queue_priority", "1");
+      if (config_.fast_gpu_mode) {
+        ApplyTitleSetting(settings, "gpu.d3d12.readback_memexport", "false");
+        ApplyTitleSetting(settings, "gpu.d3d12.readback_resolve", "false");
+      }
     }
 
     selected_gpu_name_ = "Default GPU";
@@ -130,8 +160,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
     if (selected_gpu_name_ == "Default GPU" && !sys.gpus.empty()) {
       selected_gpu_name_ = sys.gpus.front().name;
     }
+    selected_gpu_name_ += (config_.gpu_driver == "vulkan") ? " [Vulkan]" : " [D3D12]";
 
-    // 5. Configure display, resolution scale, fullscreen/borderless and FPS/VSync
     int win_w = 1920;
     int win_h = 1080;
     ben10::ResolutionPresetToSize(config_.resolution, win_w, win_h);
@@ -162,12 +192,11 @@ class Ben10RecompApp : public rex::app::TitleApp {
     } else {
       ApplyTitleSetting(settings, "gpu.vsync", config_.vsync ? "true" : "false");
       ApplyTitleSetting(settings, "gpu.frame_limit", "0.0");
+      ApplyTitleSetting(settings, "gpu.vblank_rate", "60.0");
     }
 
-    // 6. Configure Keyboard & Mouse input bindings
     ApplyControlBindings(settings, config_.controls);
 
-    // 7. Configure log verbosity (ensure stubs, shader errors, and I/O errors are always visible)
     if (config_.log_level == "verbose") {
       ApplyTitleSetting(settings, "log.level", "debug");
       ApplyTitleSetting(settings, "log.categories.kernel", "dev");
@@ -183,18 +212,15 @@ class Ben10RecompApp : public rex::app::TitleApp {
       ApplyTitleSetting(settings, "log.categories.filesystem", "info");
     }
 
-    // 8. Install crash address describer (maps faults & PPC LR to sub_XXXXXXXX) and diagnostic sink
     ben10::InstallCrashDiagnostics();
     diag_sink_guard_.emplace(REX_LOGGER().AddSink(diag_sink_));
 
-    // 9. Write structured startup diagnostic header (buffered into latest.log at file open)
     ben10::LogStartupHeader(sys, config_, active_gpu_adapter, config_path, resolved_game_root_,
-                            resolved_saves_dir_, rotation);
-    REXLOG_INFO(
-        " QoL/Mods    : skip_intro={} | overlay={} ({}) | mnk_mode={} | active_mods={}",
-        config_.skip_intro ? "on" : "off", config_.show_overlay ? "on" : "off",
-        config_.overlay_position, config_.controls.mnk_mode ? "on" : "off",
-        config_.enabled_mods.size());
+                                resolved_saves_dir_, rotation);
+    REXLOG_INFO(" QoL/Mods    : skip_intro={} | overlay={} ({}) | mnk_mode={} | active_mods={}",
+                config_.skip_intro ? "on" : "off", config_.show_overlay ? "on" : "off",
+                config_.overlay_position, config_.controls.mnk_mode ? "on" : "off",
+                config_.enabled_mods.size());
     if (!loaded && std::filesystem::exists(config_path)) {
       REXLOG_WARN("Failed to parse config.json ({}); using defaults", cfg_err);
     }
@@ -212,7 +238,6 @@ class Ben10RecompApp : public rex::app::TitleApp {
   }
 
   rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
-    // Apply ordered non-destructive VFS overlays for active mods before TitleRuntime::Load
     auto mod_overlays = ben10::BuildModVfsOverlays(resolved_mods_dir_, config_.enabled_mods);
     if (!mod_overlays.empty()) {
       auto res = GetTitleRuntime().SetVFSOverlays(std::move(mod_overlays));
@@ -221,8 +246,6 @@ class Ben10RecompApp : public rex::app::TitleApp {
       }
     }
 
-    // If skip_intro is enabled and no CLI game_root override points to an ISO/package file,
-    // wrap the extracted folder to bypass opening publisher logo FMVs cleanly.
     if (config_.skip_intro) {
       std::filesystem::path target_root = resolved_game_root_;
       if (auto cli_root = GetCommandLine().Get("title.game_root"); cli_root && !cli_root->empty()) {

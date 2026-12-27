@@ -28,7 +28,7 @@
 #endif
 
 #ifndef BEN10_BUILD_VERSION
-#define BEN10_BUILD_VERSION "0.2.0"
+#define BEN10_BUILD_VERSION "0.1.0"
 #endif
 #ifndef BEN10_GIT_COMMIT
 #define BEN10_GIT_COMMIT "unknown"
@@ -73,7 +73,6 @@ uint32_t FindNearestGuestFuncNoAlloc(uint32_t guest_addr) noexcept {
     return 0;
   }
   const uint32_t candidate = static_cast<uint32_t>(kPPCFuncMappings[lo - 1].address);
-  // Sanity cap: ignore matches more than 1 MiB away.
   if (guest_addr - candidate > 0x100000u) {
     return 0;
   }
@@ -204,7 +203,6 @@ LogRotationResult RotateLogs(const std::filesystem::path& logs_dir, size_t max_h
     }
   }
 
-  // Keep only the newest `max_history` rotated log_YYYYMMDD_HHMMSS.log files.
   std::vector<std::filesystem::path> archives;
   for (const auto& entry : std::filesystem::directory_iterator(logs_dir, ec)) {
     if (!entry.is_regular_file()) {
@@ -236,7 +234,6 @@ SystemInfo CollectSystemInfo() {
   SystemInfo info;
 
 #ifdef _WIN32
-  // Accurate Windows version via RtlGetVersion (avoids manifest version lie)
   using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
   if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
     auto rtl_get_version =
@@ -267,7 +264,6 @@ SystemInfo CollectSystemInfo() {
     info.total_ram_mb = mem.ullTotalPhys / (1024ull * 1024ull);
   }
 
-  // Enumerate GPUs via DXGI
   IDXGIFactory1* factory = nullptr;
   if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) &&
       factory != nullptr) {
@@ -279,7 +275,6 @@ SystemInfo CollectSystemInfo() {
       if (adapter != nullptr) {
         DXGI_ADAPTER_DESC1 desc{};
         if (SUCCEEDED(adapter->GetDesc1(&desc))) {
-          // Skip software WARP unless it's the only adapter
           if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
             GpuAdapterInfo gpu;
             gpu.dxgi_index = idx;
@@ -296,12 +291,11 @@ SystemInfo CollectSystemInfo() {
     factory->Release();
   }
 
-  // Sort GPUs by highest dedicated VRAM first (preferring discrete NVIDIA/AMD on ties)
   auto vendor_rank = [](uint32_t vid) -> int {
-    if (vid == 0x10DE || vid == 0x1002) {  // NVIDIA / AMD
+    if (vid == 0x10DE || vid == 0x1002) {
       return 2;
     }
-    if (vid == 0x8086) {  // Intel
+    if (vid == 0x8086) {
       return 1;
     }
     return 0;
@@ -362,7 +356,7 @@ void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg, int active_gp
   ResolutionPresetToSize(cfg.resolution, win_w, win_h);
 
   REXLOG_INFO("======================================================================");
-  REXLOG_INFO(" Ben 10: Alien Force - Vilgax Attacks | Static Recompilation Runtime");
+  REXLOG_INFO(" Ben 10: Alien Force - Vilgax Attacks | Native Static Recompilation Runtime (Title 445007F1)");
   REXLOG_INFO("======================================================================");
   REXLOG_INFO(" Build       : v{} (commit {}) | Config: {} | ReXGlue SDK: {}",
               BEN10_BUILD_VERSION, BEN10_GIT_COMMIT, REXGLUE_BUILD_CONFIG,
@@ -394,11 +388,11 @@ void LogStartupHeader(const SystemInfo& sys, const AppConfig& cfg, int active_gp
     REXLOG_WARN(" Log Rotate  : {}", rotation.error);
   }
   REXLOG_INFO(
-      " Video/Perf  : resolution={} ({}x{}) | scale={}x | mode={} | vsync={} | unlock_fps={} | "
-      "gpu_adapter={} (effective DXGI#{}) | log_level={}",
-      cfg.resolution, win_w, win_h, cfg.resolution_scale, cfg.window_mode,
-      cfg.vsync ? "on" : "off", cfg.unlock_fps ? "on" : "off", cfg.gpu_adapter, active_gpu_adapter,
-      cfg.log_level);
+      " Video/Perf  : driver={} | fast_gpu={} | resolution={} ({}x{}) | scale={}x | mode={} | "
+      "vsync={} | unlock_fps={} | gpu_adapter={} (effective DXGI#{}) | log_level={}",
+      cfg.gpu_driver, cfg.fast_gpu_mode ? "on" : "off", cfg.resolution, win_w, win_h,
+      cfg.resolution_scale, cfg.window_mode, cfg.vsync ? "on" : "off",
+      cfg.unlock_fps ? "on" : "off", cfg.gpu_adapter, active_gpu_adapter, cfg.log_level);
   REXLOG_INFO("======================================================================");
 }
 
@@ -454,7 +448,6 @@ void DiagnosticLogSink::Write(const rex::log::Message& message) {
     ++total_io_issues_;
   }
 
-  // Deduplicate identical messages while keeping the first guest address seen.
   for (auto& ev : events_) {
     if (ev.tag == tag && ev.category == message.category && ev.text == message.text) {
       ++ev.occurrences;

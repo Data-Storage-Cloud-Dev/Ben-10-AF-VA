@@ -71,8 +71,8 @@ class MetricsOverlay final : public rex::ui::DialogBase {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.08f, 0.10f, 0.85f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.16f, 0.78f, 0.38f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.04f, 0.08f, 0.06f, 0.86f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.22f, 0.88f, 0.36f, 0.90f));
 
     constexpr ImGuiWindowFlags kHudFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
@@ -80,11 +80,11 @@ class MetricsOverlay final : public rex::ui::DialogBase {
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs;
 
     if (ImGui::Begin("##Ben10MetricsHud", nullptr, kHudFlags)) {
-      ImGui::TextColored(ImVec4(0.20f, 0.92f, 0.46f, 1.00f), "FPS: %.1f", fps);
+      ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f), "FPS: %.1f", fps);
       ImGui::SameLine();
-      ImGui::TextColored(ImVec4(0.78f, 0.86f, 0.88f, 1.00f), " | %.2f ms", frametime_ms);
-      ImGui::TextColored(ImVec4(0.70f, 0.82f, 0.92f, 1.00f), "GPU: %s", gpu.c_str());
-      ImGui::TextColored(ImVec4(0.82f, 0.86f, 0.88f, 1.00f), "RAM: %llu MB",
+      ImGui::TextColored(ImVec4(0.80f, 0.88f, 0.86f, 1.00f), " | %.2f ms", frametime_ms);
+      ImGui::TextColored(ImVec4(0.70f, 0.84f, 0.92f, 1.00f), "GPU: %s", gpu.c_str());
+      ImGui::TextColored(ImVec4(0.82f, 0.88f, 0.86f, 1.00f), "RAM: %llu MB",
                          static_cast<unsigned long long>(cached_ram_mb_));
       ImGui::SameLine();
       ImGui::TextDisabled("  [F10]");

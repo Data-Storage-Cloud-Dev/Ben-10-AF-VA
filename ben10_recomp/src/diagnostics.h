@@ -30,7 +30,7 @@ struct SystemInfo {
 
 struct DiagnosticEvent {
   rex::log::Level level = rex::log::Level::kWarn;
-  std::string tag;       // "STUB", "SHADER", "IO", "ERROR", "WARN"
+  std::string tag;
   std::string category;
   std::string text;
   uint32_t guest_lr = 0;

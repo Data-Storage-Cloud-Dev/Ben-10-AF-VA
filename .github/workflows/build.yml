@@ -114,6 +114,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "extracted") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "mods") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "update") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "saves") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "logs") | Out-Null
 
@@ -145,13 +146,15 @@ jobs:
             "saves_dir": "./saves",
             "mods_dir": "./mods",
             "resolution": "1080p",
-            "resolution_scale": 2,
+            "resolution_scale": 1,
             "window_mode": "borderless",
             "fullscreen": true,
             "vsync": true,
             "unlock_fps": false,
             "log_level": "normal",
             "gpu_adapter": -1,
+            "gpu_driver": "d3d12",
+            "fast_gpu_mode": true,
             "skip_intro": false,
             "show_overlay": false,
             "overlay_position": "top_left",
@@ -176,6 +179,11 @@ jobs:
           Coloque aqui subpastas de mods (ex.: mods\meu_mod\global\...) com um
           mod.json opcional. Ative e ordene os mods pela aba "Mods" do Ben10Launcher.
           '@ | Set-Content -Path (Join-Path $stageDir "mods\README.txt") -Encoding utf8
+
+          @'
+          Pasta opcional para Title Updates (montada automaticamente como UPDATE:\).
+          Mantenha vazia se nao estiver usando Title Updates.
+          '@ | Set-Content -Path (Join-Path $stageDir "update\README.txt") -Encoding utf8
 
           @'
           Esta pasta armazena os saves, perfis e caches locais gerados pelo jogo.
@@ -221,8 +229,8 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Ben 10 AF VA {0} (Windows x64)', github.ref_name) || 'Ben 10 AF VA — Latest Windows x64 Build' }}
+          tag_name: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}"
+          name: "${{ startsWith(github.ref, 'refs/tags/v') && format('Ben 10 AF VA {0} (Windows x64)', github.ref_name) || 'Ben 10: Alien Force - Vilgax Attacks — Latest Windows x64 Build' }}"
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
           generate_release_notes: true

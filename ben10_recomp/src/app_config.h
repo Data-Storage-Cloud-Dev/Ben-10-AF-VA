@@ -53,6 +53,8 @@ struct AppConfig {
   bool unlock_fps = false;
   std::string log_level = "normal";        // "normal", "verbose"
   int gpu_adapter = -1;                    // -1 = Auto (maior VRAM dedicada), >=0 = indice DXGI
+  std::string gpu_driver = "d3d12";        // "d3d12", "vulkan"
+  bool fast_gpu_mode = true;               // disables synchronous memexport readback stalls
 
   // QoL & Performance Overlay
   bool skip_intro = false;
@@ -91,12 +93,10 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
 bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& cfg,
                    std::string& error_out);
 
-// Mod discovery & template helper
 std::vector<ModInfo> ScanModsDirectory(const std::filesystem::path& mods_dir);
 bool CreateExampleModTemplate(const std::filesystem::path& mods_dir,
                               std::filesystem::path& created_path_out, std::string& error_out);
 
-// Pure C++ standard ZIP save backup (no external tools required)
 bool BackupSavesToZip(const std::filesystem::path& saves_dir,
                       const std::filesystem::path& backups_dir,
                       std::filesystem::path& out_zip_path, size_t& out_file_count,

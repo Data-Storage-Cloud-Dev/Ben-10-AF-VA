@@ -8,6 +8,7 @@
 namespace ben10 {
 
 void ConfigureMetricsOverlay(std::string gpu_name, std::string position);
-[[nodiscard]] rex::Result<void> RegisterMetricsOverlay(rex::ui::IUISystem& ui, bool initial_visible);
+[[nodiscard]] rex::Result<void> RegisterMetricsOverlay(rex::ui::IUISystem& ui,
+                                                       bool initial_visible);
 
 }  // namespace ben10

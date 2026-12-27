@@ -1,5 +1,5 @@
 // Ben10Launcher - Modern Win32 + Direct3D 11 + Dear ImGui Launcher
-// Ben 10: Alien Force - Vilgax Attacks (ReXGlue Static Recompilation)
+// Ben 10: Alien Force - Vilgax Attacks (ReXGlue Static Recompilation, Title ID 445007F1)
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -32,9 +32,10 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
+#include "omnitrix_emblem.h"
 
 #ifndef BEN10_BUILD_VERSION
-#define BEN10_BUILD_VERSION "0.3.0"
+#define BEN10_BUILD_VERSION "0.4.0"
 #endif
 #ifndef BEN10_GIT_COMMIT
 #define BEN10_GIT_COMMIT "unknown"
@@ -51,7 +52,6 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 
 namespace {
 
-// Direct3D 11 globals
 ID3D11Device* g_pd3dDevice = nullptr;
 ID3D11DeviceContext* g_pd3dDeviceContext = nullptr;
 IDXGISwapChain* g_pSwapChain = nullptr;
@@ -344,7 +344,6 @@ std::string QueryHostSummary(const std::vector<DetectedGpu>& gpus) {
                      si.dwNumberOfProcessors, ram_mb, gpu_str);
 }
 
-// Captures any pressed keyboard key or mouse button and maps it to the exact ReXGlue key name.
 std::string CaptureNextRexKeyName() {
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
     return "LMB";
@@ -418,21 +417,76 @@ struct LogLine {
   LogSeverity severity = LogSeverity::kInfo;
 };
 
+bool ParseSessionTotalsLine(const std::string& line, size_t& out_err, size_t& out_warn,
+                            size_t& out_stub) {
+  const size_t pos = line.find("Totals: errors=");
+  if (pos == std::string::npos) {
+    return false;
+  }
+  unsigned long long e = 0, w = 0, s = 0;
+  if (std::sscanf(line.c_str() + pos, "Totals: errors=%llu | warnings=%llu | stubs=%llu", &e, &w,
+                  &s) == 3) {
+    out_err = static_cast<size_t>(e);
+    out_warn = static_cast<size_t>(w);
+    out_stub = static_cast<size_t>(s);
+    return true;
+  }
+  return false;
+}
+
+bool TryExtractRexLogLevel(const std::string& line, char& level_out) {
+  // ReXGlue format: "YYYY-MM-DD HH:MM:SS.mmm <L> <category> ..."
+  if (line.size() >= 26 && line[4] == '-' && line[7] == '-' && line[10] == ' ' &&
+      line[13] == ':' && line[16] == ':' && line[23] == ' ' && line[25] == ' ') {
+    level_out = line[24];
+    return true;
+  }
+  return false;
+}
+
 LogSeverity ClassifyLogLine(const std::string& line) {
-  if (ContainsCI(line, "stub") || ContainsCI(line, "unimplemented") ||
-      ContainsCI(line, "[STUB]")) {
-    return LogSeverity::kStub;
-  }
-  if (ContainsCI(line, " C ") || ContainsCI(line, " E ") || ContainsCI(line, "error") ||
-      ContainsCI(line, "critical") || ContainsCI(line, "fatal") || ContainsCI(line, "crash") ||
-      ContainsCI(line, "exception") || ContainsCI(line, "bug_check")) {
-    return LogSeverity::kError;
-  }
-  if (ContainsCI(line, " W ") || ContainsCI(line, "warn")) {
-    return LogSeverity::kWarn;
-  }
-  if (line.find("====") != std::string::npos) {
+  if (line.find("====") != std::string::npos || line.find("Totals: errors=") != std::string::npos) {
     return LogSeverity::kHeader;
+  }
+
+  // Never misclassify XEX import patching lines (e.g. WSAGetLastError, XamShowDirtyDiscErrorUI)
+  if (line.find("Patched function import") != std::string::npos ||
+      line.find("Patched variable import") != std::string::npos ||
+      line.find("GetProcAddressByOrdinal") != std::string::npos) {
+    return LogSeverity::kInfo;
+  }
+
+  char lvl = 0;
+  if (TryExtractRexLogLevel(line, lvl)) {
+    if (line.find("[STUB]") != std::string::npos) {
+      return LogSeverity::kStub;
+    }
+    if (lvl == 'C' || lvl == 'E') {
+      return LogSeverity::kError;
+    }
+    if (lvl == 'W') {
+      if (ContainsCI(line, "stub") || ContainsCI(line, "unimplemented")) {
+        return LogSeverity::kStub;
+      }
+      return LogSeverity::kWarn;
+    }
+    if (lvl == 'I') {
+      if (line.find("[DIAG]") != std::string::npos || line.find("[CRASH]") != std::string::npos ||
+          ContainsCI(line, "terminated abnormally")) {
+        return LogSeverity::kError;
+      }
+      if (line.find("[WARN]") != std::string::npos) {
+        return LogSeverity::kWarn;
+      }
+      if (line.find("[SHADER]") != std::string::npos || line.find("[IO]") != std::string::npos) {
+        return LogSeverity::kError;
+      }
+    }
+    return LogSeverity::kInfo;
+  }
+
+  if (ContainsCI(line, "[CRASH]") || ContainsCI(line, "FATAL") || ContainsCI(line, "BUG_CHECK")) {
+    return LogSeverity::kError;
   }
   return LogSeverity::kInfo;
 }
@@ -447,7 +501,7 @@ constexpr ControlRowSpec kControlRows[] = {
     {"B (Esquivar / Voltar)", &ben10::ControlConfig::key_b},
     {"X (Ataque Leve)", &ben10::ControlConfig::key_x},
     {"Y (Ataque Pesado)", &ben10::ControlConfig::key_y},
-    {"LB (Ombro Esquerdo)", &ben10::ControlConfig::key_lb},
+    {"LB (Ombro Esquerdo / Omnitrix)", &ben10::ControlConfig::key_lb},
     {"RB (Ombro Direito)", &ben10::ControlConfig::key_rb},
     {"LT (Gatilho Esquerdo)", &ben10::ControlConfig::key_lt},
     {"RT (Gatilho Direito)", &ben10::ControlConfig::key_rt},
@@ -488,14 +542,11 @@ struct LauncherState {
   bool toast_is_error = false;
   double toast_until = 0.0;
 
-  // Mods list
   std::vector<ben10::ModInfo> discovered_mods;
 
-  // Controls interactive capture state
   int capturing_bind_idx = -1;
   bool capture_armed = false;
 
-  // Game process monitoring
   HANDLE game_process = nullptr;
   DWORD game_pid = 0;
   bool game_running = false;
@@ -503,7 +554,6 @@ struct LauncherState {
   DWORD last_exit_code = 0;
   int active_tab_request = -1;  // 0=Config, 1=Controls, 2=Mods, 3=Logs
 
-  // Log viewer state
   std::vector<LogLine> log_lines;
   size_t count_errors = 0;
   size_t count_warns = 0;
@@ -582,10 +632,21 @@ struct LauncherState {
     if (!in.is_open()) {
       return;
     }
+    bool has_summary_totals = false;
+    size_t summary_errors = 0;
+    size_t summary_warns = 0;
+    size_t summary_stubs = 0;
     std::string line;
     while (std::getline(in, line)) {
       if (!line.empty() && line.back() == '\r') {
         line.pop_back();
+      }
+      size_t se = 0, sw = 0, ss = 0;
+      if (ParseSessionTotalsLine(line, se, sw, ss)) {
+        has_summary_totals = true;
+        summary_errors = se;
+        summary_warns = sw;
+        summary_stubs = ss;
       }
       LogLine item;
       item.severity = ClassifyLogLine(line);
@@ -599,13 +660,19 @@ struct LauncherState {
       }
       log_lines.push_back(std::move(item));
     }
+    if (has_summary_totals) {
+      count_errors = summary_errors;
+      count_warns = summary_warns;
+      count_stubs = summary_stubs;
+    }
   }
 
   std::string BuildDiagnosticReport() const {
     std::ostringstream ss;
     ss << "### Ben 10: Alien Force - Vilgax Attacks — Relatorio de Diagnostico\n";
-    ss << "- **Launcher Build:** v" << BEN10_BUILD_VERSION << " (commit `" << BEN10_GIT_COMMIT
-       << "`)\n";
+    ss << "- **Launcher Build:** v" << BEN10_BUILD_VERSION << " (commit `"
+       << BEN10_GIT_COMMIT << "`)\n";
+    ss << "- **Title ID:** `445007F1`\n";
     ss << "- **Host:** " << host_summary << "\n";
     if (!detected_gpus.empty()) {
       ss << "- **GPUs DXGI detectadas:** ";
@@ -618,9 +685,10 @@ struct LauncherState {
       }
       ss << "\n";
     }
-    ss << "- **Config:** resolution=`" << config.resolution << "` scale=`"
-       << config.resolution_scale << "x` mode=`" << config.window_mode << "` vsync=`"
-       << (config.vsync ? "true" : "false") << "` unlock_fps=`"
+    ss << "- **Config:** driver=`" << config.gpu_driver << "` fast_gpu=`"
+       << (config.fast_gpu_mode ? "true" : "false") << "` resolution=`" << config.resolution
+       << "` scale=`" << config.resolution_scale << "x` mode=`" << config.window_mode
+       << "` vsync=`" << (config.vsync ? "true" : "false") << "` unlock_fps=`"
        << (config.unlock_fps ? "true" : "false") << "` gpu_adapter=`" << config.gpu_adapter
        << "` skip_intro=`" << (config.skip_intro ? "true" : "false") << "` overlay=`"
        << (config.show_overlay ? config.overlay_position : "off") << "` mods=`"
@@ -677,30 +745,31 @@ void ApplyOmnitrixTheme() {
   style.ChildBorderSize = 1.0f;
   style.FrameBorderSize = 1.0f;
 
+  // Ben 10: Alien Force - Vilgax Attacks dark carbon + vibrant Omnitrix green identity
   ImVec4* c = style.Colors;
-  c[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.08f, 0.10f, 1.00f);
-  c[ImGuiCol_ChildBg] = ImVec4(0.09f, 0.12f, 0.15f, 1.00f);
-  c[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.13f, 0.17f, 0.98f);
-  c[ImGuiCol_Border] = ImVec4(0.18f, 0.25f, 0.30f, 0.70f);
-  c[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.16f, 0.20f, 1.00f);
-  c[ImGuiCol_FrameBgHovered] = ImVec4(0.15f, 0.21f, 0.26f, 1.00f);
-  c[ImGuiCol_FrameBgActive] = ImVec4(0.18f, 0.25f, 0.30f, 1.00f);
+  c[ImGuiCol_WindowBg] = ImVec4(0.05f, 0.07f, 0.06f, 1.00f);
+  c[ImGuiCol_ChildBg] = ImVec4(0.08f, 0.11f, 0.09f, 1.00f);
+  c[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.13f, 0.10f, 0.98f);
+  c[ImGuiCol_Border] = ImVec4(0.16f, 0.34f, 0.21f, 0.78f);
+  c[ImGuiCol_FrameBg] = ImVec4(0.11f, 0.16f, 0.13f, 1.00f);
+  c[ImGuiCol_FrameBgHovered] = ImVec4(0.14f, 0.22f, 0.17f, 1.00f);
+  c[ImGuiCol_FrameBgActive] = ImVec4(0.17f, 0.27f, 0.20f, 1.00f);
 
-  c[ImGuiCol_CheckMark] = ImVec4(0.13f, 0.85f, 0.42f, 1.00f);
-  c[ImGuiCol_SliderGrab] = ImVec4(0.13f, 0.78f, 0.38f, 1.00f);
-  c[ImGuiCol_SliderGrabActive] = ImVec4(0.18f, 0.90f, 0.46f, 1.00f);
-  c[ImGuiCol_Button] = ImVec4(0.14f, 0.20f, 0.25f, 1.00f);
-  c[ImGuiCol_ButtonHovered] = ImVec4(0.18f, 0.27f, 0.33f, 1.00f);
-  c[ImGuiCol_ButtonActive] = ImVec4(0.12f, 0.56f, 0.28f, 1.00f);
-  c[ImGuiCol_Header] = ImVec4(0.11f, 0.45f, 0.24f, 0.70f);
-  c[ImGuiCol_HeaderHovered] = ImVec4(0.13f, 0.62f, 0.32f, 0.85f);
-  c[ImGuiCol_HeaderActive] = ImVec4(0.15f, 0.75f, 0.38f, 1.00f);
+  c[ImGuiCol_CheckMark] = ImVec4(0.24f, 0.95f, 0.42f, 1.00f);
+  c[ImGuiCol_SliderGrab] = ImVec4(0.18f, 0.84f, 0.36f, 1.00f);
+  c[ImGuiCol_SliderGrabActive] = ImVec4(0.28f, 0.98f, 0.46f, 1.00f);
+  c[ImGuiCol_Button] = ImVec4(0.12f, 0.20f, 0.15f, 1.00f);
+  c[ImGuiCol_ButtonHovered] = ImVec4(0.16f, 0.29f, 0.20f, 1.00f);
+  c[ImGuiCol_ButtonActive] = ImVec4(0.14f, 0.62f, 0.27f, 1.00f);
+  c[ImGuiCol_Header] = ImVec4(0.12f, 0.48f, 0.22f, 0.75f);
+  c[ImGuiCol_HeaderHovered] = ImVec4(0.16f, 0.66f, 0.30f, 0.88f);
+  c[ImGuiCol_HeaderActive] = ImVec4(0.20f, 0.80f, 0.36f, 1.00f);
 
-  c[ImGuiCol_Tab] = ImVec4(0.11f, 0.15f, 0.19f, 1.00f);
-  c[ImGuiCol_TabHovered] = ImVec4(0.13f, 0.55f, 0.29f, 0.90f);
-  c[ImGuiCol_TabSelected] = ImVec4(0.11f, 0.48f, 0.25f, 1.00f);
-  c[ImGuiCol_Text] = ImVec4(0.92f, 0.96f, 0.95f, 1.00f);
-  c[ImGuiCol_TextDisabled] = ImVec4(0.54f, 0.62f, 0.65f, 1.00f);
+  c[ImGuiCol_Tab] = ImVec4(0.09f, 0.15f, 0.11f, 1.00f);
+  c[ImGuiCol_TabHovered] = ImVec4(0.16f, 0.58f, 0.28f, 0.92f);
+  c[ImGuiCol_TabSelected] = ImVec4(0.13f, 0.52f, 0.24f, 1.00f);
+  c[ImGuiCol_Text] = ImVec4(0.93f, 0.97f, 0.94f, 1.00f);
+  c[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.64f, 0.58f, 1.00f);
 }
 
 bool LaunchGame(LauncherState& state, HWND hwnd, double now_sec) {
@@ -717,8 +786,8 @@ bool LaunchGame(LauncherState& state, HWND hwnd, double now_sec) {
       ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
   const std::filesystem::path xex_path = resolved_game_root / "default.xex";
   if (!std::filesystem::exists(xex_path, ec)) {
-    state.SetToast("default.xex nao encontrado em: " + ben10::PathToUtf8(resolved_game_root), true,
-                   now_sec);
+    state.SetToast("default.xex nao encontrado em: " + ben10::PathToUtf8(resolved_game_root),
+                   true, now_sec);
     return false;
   }
   if (!std::filesystem::exists(state.game_exe_path, ec)) {
@@ -739,8 +808,8 @@ bool LaunchGame(LauncherState& state, HWND hwnd, double now_sec) {
   if (!CreateProcessW(state.game_exe_path.c_str(), cmdline.data(), nullptr, nullptr, FALSE, 0,
                       nullptr, state.exe_dir.c_str(), &si, &pi)) {
     DWORD win_err = GetLastError();
-    state.SetToast(std::format("Falha ao iniciar ben10_recomp.exe (Win32 erro {})", win_err), true,
-                   now_sec);
+    state.SetToast(std::format("Falha ao iniciar ben10_recomp.exe (Win32 erro {})", win_err),
+                   true, now_sec);
     return false;
   }
 
@@ -776,7 +845,7 @@ void PollGameProcess(LauncherState& state, HWND hwnd, double now_sec) {
 
     if (exit_code != 0) {
       state.show_crash_banner = true;
-      state.active_tab_request = 3;  // Switch directly to Diagnostics & Logs tab
+      state.active_tab_request = 3;
       state.SetToast(std::format("O jogo encerrou com erro (codigo {} / 0x{:08X})", exit_code,
                                  exit_code),
                      true, now_sec);
@@ -798,7 +867,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   wc.style = CS_CLASSDC;
   wc.lpfnWndProc = WndProc;
   wc.hInstance = hInstance;
-  wc.lpszClassName = L"Ben10RecompLauncherClass";
+  wc.lpszClassName = L"Ben10Ben10LauncherClass";
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
   RegisterClassExW(&wc);
 
@@ -809,9 +878,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   const int pos_x = std::max(30, (screen_w - init_w) / 2);
   const int pos_y = std::max(30, (screen_h - init_h) / 2);
 
-  HWND hwnd = CreateWindowExW(
-      0, wc.lpszClassName, L"Ben 10: Alien Force - Vilgax Attacks | Launcher",
-      WS_OVERLAPPEDWINDOW, pos_x, pos_y, init_w, init_h, nullptr, nullptr, wc.hInstance, nullptr);
+  HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Ben 10: Alien Force - Vilgax Attacks | Native PC Launcher",
+                              WS_OVERLAPPEDWINDOW, pos_x, pos_y, init_w, init_h, nullptr, nullptr,
+                              wc.hInstance, nullptr);
 
   if (!hwnd) {
     CoUninitialize();
@@ -821,6 +890,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   BOOL dark_mode = TRUE;
   DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode,
                         sizeof(dark_mode));
+
+  HICON icon_big = omnitrix_ui::CreateOmnitrixWindowIcon(omnitrix_ui::OmnitrixEra::kAlienForce, 48);
+  HICON icon_small =
+      omnitrix_ui::CreateOmnitrixWindowIcon(omnitrix_ui::OmnitrixEra::kAlienForce, 16);
+  if (icon_big) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon_big));
+  }
+  if (icon_small) {
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_small));
+  }
 
   if (!CreateDeviceD3D(hwnd)) {
     CleanupDeviceD3D();
@@ -921,7 +1000,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
 
-    // Handle active interactive key/mouse capture on Controls tab
     if (state.capturing_bind_idx >= 0) {
       if (!state.capture_armed) {
         state.capture_armed = true;
@@ -964,44 +1042,58 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // ===================== HEADER BANNER =====================
     ImGui::BeginChild("##HeaderCard", ImVec2(0, 0),
                       ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    if (title_font) {
-      ImGui::PushFont(title_font);
-    }
-    ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
-                       "BEN 10: ALIEN FORCE - VILGAX ATTACKS");
-    if (title_font) {
-      ImGui::PopFont();
-    }
-    ImGui::SameLine();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
-    ImGui::TextDisabled("v%s (%s)", BEN10_BUILD_VERSION, BEN10_GIT_COMMIT);
+    {
+      const ImVec2 header_origin = ImGui::GetCursorScreenPos();
+      constexpr float kEmblemRadius = 24.0f;
+      const ImVec2 emblem_center(header_origin.x + kEmblemRadius + 4.0f,
+                                 header_origin.y + kEmblemRadius + 3.0f);
+      omnitrix_ui::DrawOmnitrixEmblem(ImGui::GetWindowDrawList(), emblem_center, kEmblemRadius,
+                                      omnitrix_ui::OmnitrixEra::kAlienForce);
+      ImGui::Dummy(ImVec2(kEmblemRadius * 2.0f + 14.0f, kEmblemRadius * 2.0f + 6.0f));
+      ImGui::SameLine();
+      ImGui::BeginGroup();
+      if (title_font) {
+        ImGui::PushFont(title_font);
+      }
+      ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
+                         "BEN 10: ALIEN FORCE - VILGAX ATTACKS  |  NATIVE PC PORT");
+      if (title_font) {
+        ImGui::PopFont();
+      }
+      ImGui::SameLine();
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
+      ImGui::TextDisabled("v%s (%s)  |  Title 445007F1", BEN10_BUILD_VERSION,
+                          BEN10_GIT_COMMIT);
 
-    if (has_xex) {
-      ImGui::TextColored(ImVec4(0.20f, 0.88f, 0.45f, 1.00f),
-                         "[OK] default.xex encontrado (%.2f MB)",
-                         static_cast<double>(xex_size) / (1024.0 * 1024.0));
-    } else {
-      ImGui::TextColored(ImVec4(0.95f, 0.30f, 0.30f, 1.00f),
-                         "[ERRO] default.xex nao encontrado em %s",
-                         ben10::PathToUtf8(resolved_game_root).c_str());
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled(" | ");
-    ImGui::SameLine();
-    if (!has_game_exe) {
-      ImGui::TextColored(ImVec4(0.95f, 0.30f, 0.30f, 1.00f), "[ERRO] ben10_recomp.exe ausente");
-    } else if (state.game_running) {
-      ImGui::TextColored(ImVec4(0.30f, 0.80f, 1.00f, 1.00f), "[EM EXECUCAO] PID %lu",
-                         static_cast<unsigned long>(state.game_pid));
-    } else {
-      ImGui::TextColored(ImVec4(0.20f, 0.88f, 0.45f, 1.00f), "[PRONTO] ben10_recomp.exe");
-    }
-    if (!state.config.enabled_mods.empty()) {
+      if (has_xex) {
+        ImGui::TextColored(ImVec4(0.24f, 0.92f, 0.45f, 1.00f),
+                           "[OK] default.xex encontrado (%.2f MB)",
+                           static_cast<double>(xex_size) / (1024.0 * 1024.0));
+      } else {
+        ImGui::TextColored(ImVec4(0.95f, 0.30f, 0.30f, 1.00f),
+                           "[ERRO] default.xex nao encontrado em %s",
+                           ben10::PathToUtf8(resolved_game_root).c_str());
+      }
       ImGui::SameLine();
       ImGui::TextDisabled(" | ");
       ImGui::SameLine();
-      ImGui::TextColored(ImVec4(0.42f, 0.85f, 1.00f, 1.00f), "[MODS] %zu ativo(s)",
-                         state.config.enabled_mods.size());
+      if (!has_game_exe) {
+        ImGui::TextColored(ImVec4(0.95f, 0.30f, 0.30f, 1.00f),
+                           "[ERRO] ben10_recomp.exe ausente");
+      } else if (state.game_running) {
+        ImGui::TextColored(ImVec4(0.30f, 0.80f, 1.00f, 1.00f), "[EM EXECUCAO] PID %lu",
+                           static_cast<unsigned long>(state.game_pid));
+      } else {
+        ImGui::TextColored(ImVec4(0.24f, 0.92f, 0.45f, 1.00f), "[PRONTO] ben10_recomp.exe");
+      }
+      if (!state.config.enabled_mods.empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled(" | ");
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.42f, 0.85f, 1.00f, 1.00f), "[MODS] %zu ativo(s)",
+                           state.config.enabled_mods.size());
+      }
+      ImGui::EndGroup();
     }
     ImGui::EndChild();
 
@@ -1053,10 +1145,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
       if (ImGui::BeginTabItem("Jogar & Configuracoes", nullptr, tab0_flags)) {
         ImGui::Spacing();
 
-        // Card: Pastas do Jogo, Saves e Backup
         ImGui::BeginChild("##PathsCard", ImVec2(0, 0),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f), "Arquivos do Jogo & Saves");
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f), "Arquivos do Jogo & Saves");
         ImGui::Separator();
 
         ImGui::AlignTextToFramePadding();
@@ -1098,14 +1189,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           OpenPathInExplorer(resolved_saves_dir);
         }
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.34f, 0.52f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.44f, 0.68f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.36f, 0.52f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.46f, 0.68f, 1.00f));
         if (ImGui::Button("Backup dos Saves", ImVec2(162, 0))) {
           std::filesystem::path zip_out;
           size_t count = 0;
           std::string zip_err;
           if (ben10::BackupSavesToZip(resolved_saves_dir, state.backups_dir, zip_out, count,
-                                      zip_err)) {
+                                          zip_err)) {
             state.SetToast(std::format("Backup criado: saves_backup/{} ({} arquivo(s))",
                                        ben10::PathToUtf8(zip_out.filename()), count),
                            false, now_sec);
@@ -1118,48 +1209,53 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
         ImGui::Spacing();
 
-        // Card: Video, Presets, Overlay e QoL
         ImGui::BeginChild("##VideoCard", ImVec2(0, 0),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
                            "Video, Desempenho, Overlay e Qualidade de Vida");
         ImGui::Separator();
 
-        // Quick Presets bar
         ImGui::AlignTextToFramePadding();
         ImGui::Text("Presets Rapidos:");
         ImGui::SameLine();
-        if (ImGui::Button("Original (720p)")) {
-          state.config.resolution = "720p";
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.48f, 0.24f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.17f, 0.62f, 0.30f, 1.00f));
+        if (ImGui::Button("Desempenho (1080p + 1x)")) {
+          state.config.resolution = "1080p";
           state.config.resolution_scale = 1;
           state.config.window_mode = "borderless";
           state.config.fullscreen = true;
           state.config.vsync = true;
           state.config.unlock_fps = false;
-          state.SetToast("Preset 'Original (720p + 1x)' aplicado.", false, now_sec);
+          state.config.fast_gpu_mode = true;
+          state.config.log_level = "normal";
+          state.SetToast("Preset 'Desempenho (1080p + 1x + VSync + Log Normal)' aplicado.", false,
+                         now_sec);
         }
+        ImGui::PopStyleColor(2);
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.11f, 0.45f, 0.24f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.14f, 0.58f, 0.30f, 1.00f));
-        if (ImGui::Button("Recomendado (1080p + 2x)")) {
+        if (ImGui::Button("Qualidade (1080p + 2x)")) {
           state.config.resolution = "1080p";
           state.config.resolution_scale = 2;
           state.config.window_mode = "borderless";
           state.config.fullscreen = true;
           state.config.vsync = true;
           state.config.unlock_fps = false;
-          state.SetToast("Preset 'Recomendado (1080p + 2x)' aplicado.", false, now_sec);
+          state.config.fast_gpu_mode = true;
+          state.config.log_level = "normal";
+          state.SetToast("Preset 'Qualidade (1080p + 2x)' aplicado.", false, now_sec);
         }
-        ImGui::PopStyleColor(2);
         ImGui::SameLine();
-        if (ImGui::Button("Ultra (1440p / 4K)")) {
+        if (ImGui::Button("Ultra (1440p / 4K + 2x)")) {
           state.config.resolution = "4K";
-          state.config.resolution_scale = 3;
+          state.config.resolution_scale = 2;
           state.config.window_mode = "borderless";
           state.config.fullscreen = true;
           state.config.vsync = true;
           state.config.unlock_fps = false;
-          state.SetToast("Preset 'Ultra (4K + 3x)' aplicado.", false, now_sec);
+          state.config.fast_gpu_mode = true;
+          state.config.log_level = "normal";
+          state.SetToast("Preset 'Ultra (4K + 2x)' aplicado.", false, now_sec);
         }
 
         ImGui::Spacing();
@@ -1168,7 +1264,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 230.0f);
           ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch);
 
-          // GPU Adapter selector
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
@@ -1220,7 +1315,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             ImGui::EndCombo();
           }
 
-          // Resolution preset
+          ImGui::TableNextRow();
+          ImGui::TableSetColumnIndex(0);
+          ImGui::AlignTextToFramePadding();
+          ImGui::Text("Backend Grafico (API):");
+          ImGui::TableSetColumnIndex(1);
+          const char* drv_labels[] = {"Direct3D 12 (Padrao Windows)",
+                                      "Vulkan (Recomendado p/ GTX / maior FPS)"};
+          int drv_idx = (state.config.gpu_driver == "vulkan") ? 1 : 0;
+          ImGui::SetNextItemWidth(300.0f);
+          if (ImGui::Combo("##GpuDriverCombo", &drv_idx, drv_labels, 2)) {
+            state.config.gpu_driver = (drv_idx == 1) ? "vulkan" : "d3d12";
+          }
+          ImGui::SameLine(0.0f, 14.0f);
+          ImGui::Checkbox("Otimizar GPU (sem MemExport stall)", &state.config.fast_gpu_mode);
+
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
@@ -1241,21 +1350,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             state.config.resolution = res_values[res_idx];
           }
 
-          // Resolution scale
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
           ImGui::Text("Escala Interna 3D:");
           ImGui::TableSetColumnIndex(1);
-          const char* scale_labels[] = {"1x (720p Nativo)", "2x (1440p Nitido)", "3x (4K Ultra)",
-                                        "4x (Extremo)"};
+          const char* scale_labels[] = {"1x (720p Nativo + 4x MSAA - Mais Rapido)",
+                                        "2x (1440p Nitido - Pesado em 4 GB VRAM)",
+                                        "3x (4K Ultra)", "4x (Extremo)"};
           int scale_idx = std::clamp(state.config.resolution_scale - 1, 0, 3);
-          ImGui::SetNextItemWidth(260.0f);
+          ImGui::SetNextItemWidth(340.0f);
           if (ImGui::Combo("##ScaleCombo", &scale_idx, scale_labels, 4)) {
             state.config.resolution_scale = scale_idx + 1;
           }
 
-          // Window mode
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
@@ -1277,32 +1385,30 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             state.config.fullscreen = (wm_idx != 1);
           }
 
-          // VSync & Unlock FPS
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
           ImGui::Text("Sincronizacao / FPS:");
           ImGui::TableSetColumnIndex(1);
           ImGui::BeginDisabled(state.config.unlock_fps);
-          ImGui::Checkbox("VSync (evita screen tearing)", &state.config.vsync);
+          ImGui::Checkbox("VSync 60 Hz (Recomendado - evita 1kHz VBlank na CPU)",
+                          &state.config.vsync);
           ImGui::EndDisabled();
           ImGui::SameLine(0.0f, 18.0f);
-          if (ImGui::Checkbox("Destravar FPS (Unlock FPS)", &state.config.unlock_fps)) {
+          if (ImGui::Checkbox("Destravar FPS (Experimental)", &state.config.unlock_fps)) {
             if (state.config.unlock_fps) {
               state.config.vsync = false;
             }
           }
 
-          // Skip Intro
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
           ImGui::Text("Inicializacao Rapida:");
           ImGui::TableSetColumnIndex(1);
-          ImGui::Checkbox("Pular videos de logos iniciais (Cartoon Network, D3, Havok, Papaya)",
+          ImGui::Checkbox("Pular videos de logos iniciais (Cartoon Network, D3P, Havok, Papaya)",
                           &state.config.skip_intro);
 
-          // Performance Metrics Overlay
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
@@ -1318,21 +1424,29 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             state.config.overlay_position = (pos_idx == 1) ? "top_right" : "top_left";
           }
 
-          // Log level
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
           ImGui::AlignTextToFramePadding();
           ImGui::Text("Nivel de Log:");
           ImGui::TableSetColumnIndex(1);
-          const char* log_labels[] = {"Normal (Info + Stubs/Erros)",
-                                      "Verbose (Debug + Dev completo)"};
+          const char* log_labels[] = {"Normal (Recomendado - Melhor FPS)",
+                                      "Verbose (Debug completo - Reduz FPS)"};
           int log_idx = (state.config.log_level == "verbose") ? 1 : 0;
-          ImGui::SetNextItemWidth(260.0f);
+          ImGui::SetNextItemWidth(300.0f);
           if (ImGui::Combo("##LogLevelCombo", &log_idx, log_labels, 2)) {
             state.config.log_level = (log_idx == 1) ? "verbose" : "normal";
           }
 
           ImGui::EndTable();
+        }
+
+        if (state.config.resolution_scale >= 2 || state.config.unlock_fps ||
+            state.config.log_level == "verbose") {
+          ImGui::Spacing();
+          ImGui::TextColored(
+              ImVec4(0.98f, 0.78f, 0.28f, 1.00f),
+              "Dica de FPS: para maior fluidez em GPUs de 4 GB (ex.: GTX 1650), use Escala 1x, "
+              "VSync ON, Log Normal e teste o backend Vulkan.");
         }
 
         ImGui::Spacing();
@@ -1350,7 +1464,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
         ImGui::BeginChild("##ControlsTopCard", ImVec2(0, 0),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
                            "Mapeamento de Teclado & Mouse (Controle Virtual Xbox 360)");
         ImGui::Separator();
 
@@ -1379,7 +1493,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (ImGui::BeginTable("##KeybindTable", 3,
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                                   ImGuiTableFlags_SizingStretchProp)) {
-          ImGui::TableSetupColumn("Botao Xbox 360", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+          ImGui::TableSetupColumn("Botao Xbox 360", ImGuiTableColumnFlags_WidthFixed, 250.0f);
           ImGui::TableSetupColumn("Tecla / Mouse (separar alternativas por virgula)",
                                   ImGuiTableColumnFlags_WidthStretch);
           ImGui::TableSetupColumn("Capturar", ImGuiTableColumnFlags_WidthFixed, 210.0f);
@@ -1407,7 +1521,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             ImGui::TableSetColumnIndex(2);
             const bool is_capturing = (state.capturing_bind_idx == i);
             if (is_capturing) {
-              ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.65f, 0.30f, 1.00f));
+              ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.68f, 0.30f, 1.00f));
               ImGui::Button("Pressione tecla/mouse...", ImVec2(-1.0f, 0));
               ImGui::PopStyleColor();
             } else {
@@ -1446,8 +1560,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           OpenPathInExplorer(state.mods_dir);
         }
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.11f, 0.48f, 0.25f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.15f, 0.62f, 0.32f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.50f, 0.24f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.17f, 0.64f, 0.32f, 1.00f));
         if (ImGui::Button("Criar Template de Mod")) {
           std::filesystem::path created;
           std::string mod_err;
@@ -1473,7 +1587,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
               "Nenhum mod encontrado em ./mods/. Clique em 'Criar Template de Mod' para gerar um "
               "exemplo com mod.json e estrutura de pastas nao-destrutiva.");
         } else {
-          // Build display list: enabled mods in priority order first, then inactive mods
           struct DisplayMod {
             const ben10::ModInfo* info = nullptr;
             bool enabled = false;
@@ -1514,7 +1627,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             }
             ImGui::SameLine();
             if (dm.enabled) {
-              ImGui::TextColored(ImVec4(0.20f, 0.90f, 0.46f, 1.00f), "[#%zu] %s",
+              ImGui::TextColored(ImVec4(0.24f, 0.95f, 0.44f, 1.00f), "[#%zu] %s",
                                  dm.priority_index + 1, m.name.c_str());
             } else {
               ImGui::Text("%s", m.name.c_str());
@@ -1579,8 +1692,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           OpenPathInExplorer(state.latest_log_path);
         }
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.11f, 0.48f, 0.25f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.15f, 0.62f, 0.32f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.50f, 0.24f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.17f, 0.64f, 0.32f, 1.00f));
         if (ImGui::Button("Copiar Resumo de Diagnostico")) {
           ImGui::SetClipboardText(state.BuildDiagnosticReport().c_str());
           state.SetToast("Pacote de diagnostico copiado para a area de transferencia!", false,
@@ -1648,7 +1761,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 color = ImVec4(0.38f, 0.86f, 1.00f, 1.00f);
                 break;
               case LogSeverity::kHeader:
-                color = ImVec4(0.20f, 0.90f, 0.48f, 1.00f);
+                color = ImVec4(0.24f, 0.95f, 0.44f, 1.00f);
                 break;
               default:
                 break;
@@ -1679,9 +1792,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     const bool can_play = has_xex && has_game_exe && !state.game_running;
     ImGui::BeginDisabled(!can_play);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.09f, 0.60f, 0.28f, 1.00f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13f, 0.74f, 0.36f, 1.00f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.08f, 0.48f, 0.22f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.10f, 0.62f, 0.27f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.15f, 0.78f, 0.36f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.08f, 0.50f, 0.22f, 1.00f));
     if (ImGui::Button(state.game_running ? "JOGO EM EXECUCAO..." : "  JOGAR  ",
                       ImVec2(190.0f, 44.0f))) {
       LaunchGame(state, hwnd, now_sec);
@@ -1712,14 +1825,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
       ImGui::SameLine(0.0f, 16.0f);
       ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 10.0f);
       ImVec4 tc = state.toast_is_error ? ImVec4(1.00f, 0.42f, 0.42f, 1.00f)
-                                       : ImVec4(0.22f, 0.90f, 0.48f, 1.00f);
+                                       : ImVec4(0.24f, 0.95f, 0.44f, 1.00f);
       ImGui::TextColored(tc, "%s", state.toast_msg.c_str());
     }
 
     ImGui::End();
 
     ImGui::Render();
-    const float clear_color[4] = {0.06f, 0.08f, 0.10f, 1.00f};
+    const float clear_color[4] = {0.05f, 0.07f, 0.06f, 1.00f};
     g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
     g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -1731,6 +1844,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     state.game_process = nullptr;
   }
 
+  if (icon_big) {
+    DestroyIcon(icon_big);
+  }
+  if (icon_small) {
+    DestroyIcon(icon_small);
+  }
   ImGui_ImplDX11_Shutdown();
   ImGui_ImplWin32_Shutdown();
   ImGui::DestroyContext();

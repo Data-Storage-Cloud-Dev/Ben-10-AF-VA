@@ -468,12 +468,14 @@ void NormalizeConfig(AppConfig& cfg) {
     cfg.gpu_adapter = -1;
   }
 
+  std::string gd = ToLowerAscii(cfg.gpu_driver);
+  cfg.gpu_driver = (gd == "vulkan") ? "vulkan" : "d3d12";
+
   std::string op = ToLowerAscii(cfg.overlay_position);
   cfg.overlay_position = (op == "top_right") ? "top_right" : "top_left";
 
   cfg.controls.mnk_sensitivity_pct = std::clamp(cfg.controls.mnk_sensitivity_pct, 25, 300);
 
-  // Deduplicate enabled_mods preserving order
   std::vector<std::string> dedup;
   for (const auto& m : cfg.enabled_mods) {
     if (!m.empty() && std::find(dedup.begin(), dedup.end(), m) == dedup.end()) {
@@ -555,6 +557,8 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
   read_bool("unlock_fps", cfg.unlock_fps);
   read_str("log_level", cfg.log_level);
   read_int("gpu_adapter", cfg.gpu_adapter);
+  read_str("gpu_driver", cfg.gpu_driver);
+  read_bool("fast_gpu_mode", cfg.fast_gpu_mode);
 
   read_bool("skip_intro", cfg.skip_intro);
   read_bool("show_overlay", cfg.show_overlay);
@@ -565,7 +569,6 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
     cfg.enabled_mods = it->second.str_array;
   }
 
-  // Controls
   read_bool("mnk_mode", cfg.controls.mnk_mode);
   read_bool("mnk_mouse", cfg.controls.mnk_mouse);
   read_int("mnk_sensitivity_pct", cfg.controls.mnk_sensitivity_pct);
@@ -637,6 +640,8 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
   write_bool("unlock_fps", cfg.unlock_fps);
   write_str("log_level", cfg.log_level);
   write_int("gpu_adapter", cfg.gpu_adapter);
+  write_str("gpu_driver", cfg.gpu_driver);
+  write_bool("fast_gpu_mode", cfg.fast_gpu_mode);
 
   write_bool("skip_intro", cfg.skip_intro);
   write_bool("show_overlay", cfg.show_overlay);
@@ -706,7 +711,6 @@ std::vector<ModInfo> ScanModsDirectory(const std::filesystem::path& mods_dir) {
     mod.version = "1.0";
     mod.description = "Mod sem mod.json (arquivos sobrescrevem ./extracted/).";
 
-    // Count non-metadata files inside mod folder
     std::error_code rec_ec;
     for (const auto& sub : std::filesystem::recursive_directory_iterator(entry.path(), rec_ec)) {
       if (sub.is_regular_file(rec_ec)) {
@@ -787,20 +791,19 @@ bool CreateExampleModTemplate(const std::filesystem::path& mods_dir,
       return false;
     }
     out << "{\n"
-        << "  \"name\": \"Meu Mod de Exemplo\",\n"
+        << "  \"name\": \"Meu Mod Ben 10 AF:VA\",\n"
         << "  \"author\": \"Comunidade Ben 10\",\n"
         << "  \"version\": \"1.0.0\",\n"
-        << "  \"description\": \"Template de mod nao-destrutivo. Coloque arquivos com o mesmo "
-           "caminho relativo de extracted/ (ex.: global/..., fmv/..., l_bell/...).\"\n"
+        << "  \"description\": \"Template de mod nao-destrutivo. Espelhe pastas de extracted/ "
+           "(ex.: global/..., fmv/..., l_pari/..., l_tokd/...).\"\n"
         << "}\n";
   }
   {
     std::ofstream out(mod_dir / "README.txt", std::ios::binary | std::ios::trunc);
     if (out.is_open()) {
-      out << "=== Como criar um Mod para Ben 10: AF - Vilgax Attacks ===\n\n"
+      out << "=== Como criar um Mod para Ben 10: Alien Force - Vilgax Attacks ===\n\n"
           << "1. Espelhe aqui a estrutura de pastas de ./extracted/.\n"
-          << "   Por exemplo, para substituir um arquivo em extracted/global/exemplo.dat,\n"
-          << "   coloque sua versao modificada em mods/<seu_mod>/global/exemplo.dat.\n"
+          << "   Por exemplo: mods/<seu_mod>/global/... ou mods/<seu_mod>/fmv/...\n"
           << "2. Edite mod.json com nome, autor, versao e descricao.\n"
           << "3. Ative o mod na aba 'Mods' do Ben10Launcher e ajuste a ordem de prioridade.\n"
           << "   Os arquivos originais em extracted/ nunca sao alterados!\n";
@@ -841,7 +844,6 @@ bool BackupSavesToZip(const std::filesystem::path& saves_dir,
     }
     std::string rel_utf8 = PathToUtf8(rel);
     std::replace(rel_utf8.begin(), rel_utf8.end(), '\\', '/');
-    // Skip cache folder if huge? Keep everything in saves/ except shader cache if user wants fast backup
     if (rel_utf8.rfind("cache/", 0) == 0 || rel_utf8 == "README.txt") {
       continue;
     }
@@ -892,18 +894,17 @@ bool BackupSavesToZip(const std::filesystem::path& saves_dir,
     e.crc32 = ComputeCrc32(bytes.data(), bytes.size());
     e.local_header_offset = static_cast<uint32_t>(zip.tellp());
 
-    // Local file header (PK\x03\x04)
     WriteLE32(zip, 0x04034B50u);
-    WriteLE16(zip, 20);  // version needed
+    WriteLE16(zip, 20);
     WriteLE16(zip, kUtf8Flag);
-    WriteLE16(zip, 0);   // compression = Store
+    WriteLE16(zip, 0);
     WriteLE16(zip, dos_time);
     WriteLE16(zip, dos_date);
     WriteLE32(zip, e.crc32);
     WriteLE32(zip, e.size);
     WriteLE32(zip, e.size);
     WriteLE16(zip, static_cast<uint16_t>(e.rel_name.size()));
-    WriteLE16(zip, 0);   // extra length
+    WriteLE16(zip, 0);
     zip.write(e.rel_name.data(), static_cast<std::streamsize>(e.rel_name.size()));
     if (!bytes.empty()) {
       zip.write(reinterpret_cast<const char*>(bytes.data()),
@@ -914,29 +915,27 @@ bool BackupSavesToZip(const std::filesystem::path& saves_dir,
 
   const uint32_t cd_offset = static_cast<uint32_t>(zip.tellp());
   for (const auto& e : entries) {
-    // Central directory header (PK\x01\x02)
     WriteLE32(zip, 0x02014B50u);
-    WriteLE16(zip, 20);  // version made by
-    WriteLE16(zip, 20);  // version needed
+    WriteLE16(zip, 20);
+    WriteLE16(zip, 20);
     WriteLE16(zip, kUtf8Flag);
-    WriteLE16(zip, 0);   // Store
+    WriteLE16(zip, 0);
     WriteLE16(zip, dos_time);
     WriteLE16(zip, dos_date);
     WriteLE32(zip, e.crc32);
     WriteLE32(zip, e.size);
     WriteLE32(zip, e.size);
     WriteLE16(zip, static_cast<uint16_t>(e.rel_name.size()));
-    WriteLE16(zip, 0);  // extra
-    WriteLE16(zip, 0);  // comment
-    WriteLE16(zip, 0);  // disk start
-    WriteLE16(zip, 0);  // internal attrs
-    WriteLE32(zip, 0);  // external attrs
+    WriteLE16(zip, 0);
+    WriteLE16(zip, 0);
+    WriteLE16(zip, 0);
+    WriteLE16(zip, 0);
+    WriteLE32(zip, 0);
     WriteLE32(zip, e.local_header_offset);
     zip.write(e.rel_name.data(), static_cast<std::streamsize>(e.rel_name.size()));
   }
   const uint32_t cd_size = static_cast<uint32_t>(zip.tellp()) - cd_offset;
 
-  // End of Central Directory (PK\x05\x06)
   WriteLE32(zip, 0x06054B50u);
   WriteLE16(zip, 0);
   WriteLE16(zip, 0);
