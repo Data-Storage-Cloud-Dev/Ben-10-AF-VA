@@ -99,7 +99,7 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
       return rex::Err<rex::filesystem::FileStat>(rex::filesystem::BuildError(
           rex::filesystem::FileSystemError::kNotFound, "not found: " + std::string(path)));
     }
-    return rex::Ok(it->second.stat);
+    return rex::Ok(rex::filesystem::FileStat(it->second.stat));
   }
 
   rex::Result<std::vector<rex::filesystem::FileStat>> List(std::string_view path) override {
@@ -121,7 +121,7 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
       }
       return rex::Ok(std::vector<rex::filesystem::FileStat>{});
     }
-    return rex::Ok(it->second);
+    return rex::Ok(std::vector<rex::filesystem::FileStat>(it->second));
   }
 
   rex::Result<std::unique_ptr<rex::filesystem::IFileReader>> Open(std::string_view path) override {
