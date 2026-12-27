@@ -51,6 +51,8 @@ set(BEN10RECOMP_HOST_SOURCES
     src/ben10_recomp_hooks.cpp
     src/app_config.cpp
     src/diagnostics.cpp
+    src/metrics_overlay.cpp
+    src/vfs_mods.cpp
 )
 
 if (BEN10_USE_PREGENERATED)
@@ -70,7 +72,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_BUILD_VERSION="0.3.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -101,12 +103,12 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_BUILD_VERSION="0.3.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
   endif ()
   if (REXGLUE_SHADER_CACHE_SOURCE)
     target_sources(ben10_recomp PRIVATE ${REXGLUE_SHADER_CACHE_SOURCE})
@@ -126,7 +128,7 @@ else ()
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_BUILD_VERSION="0.3.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -141,11 +143,11 @@ else ()
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.2.0"
+      BEN10_BUILD_VERSION="0.3.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
   endif ()
 endif ()

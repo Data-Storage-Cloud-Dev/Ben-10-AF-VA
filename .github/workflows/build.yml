@@ -113,6 +113,7 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "extracted") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "mods") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "saves") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "logs") | Out-Null
 
@@ -126,19 +127,30 @@ jobs:
           Copy-Item $launcherExe -Destination $stageDir -Force
           Copy-Item (Join-Path $releaseDir "*.exe") -Destination $stageDir -Force
           Copy-Item (Join-Path $releaseDir "*.dll") -Destination $stageDir -Force
+          if (Test-Path "README.md") {
+            Copy-Item "README.md" -Destination $stageDir -Force
+          }
 
           @'
           {
             "game_root": "./extracted",
             "saves_dir": "./saves",
+            "mods_dir": "./mods",
             "resolution": "1080p",
-            "resolution_scale": 1,
+            "resolution_scale": 2,
             "window_mode": "borderless",
             "fullscreen": true,
             "vsync": true,
             "unlock_fps": false,
             "log_level": "normal",
-            "gpu_adapter": -1
+            "gpu_adapter": -1,
+            "skip_intro": false,
+            "show_overlay": false,
+            "overlay_position": "top_left",
+            "enabled_mods": [],
+            "mnk_mode": true,
+            "mnk_mouse": false,
+            "mnk_sensitivity_pct": 100
           }
           '@ | Set-Content -Path (Join-Path $stageDir "config.json") -Encoding utf8
 
@@ -151,6 +163,11 @@ jobs:
 
           Depois basta abrir o "Ben10Launcher.exe" na pasta raiz.
           '@ | Set-Content -Path (Join-Path $stageDir "extracted\README.txt") -Encoding utf8
+
+          @'
+          Coloque aqui subpastas de mods (ex.: mods\meu_mod\global\...) com um
+          mod.json opcional. Ative e ordene os mods pela aba "Mods" do Ben10Launcher.
+          '@ | Set-Content -Path (Join-Path $stageDir "mods\README.txt") -Encoding utf8
 
           @'
           Esta pasta armazena os saves, perfis e caches locais gerados pelo jogo.

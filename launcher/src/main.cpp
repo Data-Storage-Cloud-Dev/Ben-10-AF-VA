@@ -34,7 +34,7 @@
 #include "imgui_impl_win32.h"
 
 #ifndef BEN10_BUILD_VERSION
-#define BEN10_BUILD_VERSION "0.2.0"
+#define BEN10_BUILD_VERSION "0.3.0"
 #endif
 #ifndef BEN10_GIT_COMMIT
 #define BEN10_GIT_COMMIT "unknown"
@@ -222,21 +222,21 @@ void OpenPathInExplorer(const std::filesystem::path& path) {
 std::string DescribeExitCode(DWORD code) {
   switch (code) {
     case 0:
-      return "Saída normal";
+      return "Saida normal";
     case 1:
-      return "Erro de inicialização ou encerramento fatal do jogo";
+      return "Erro de inicializacao ou encerramento fatal do jogo";
     case 64:
       return "Erro nos argumentos de linha de comando";
     case 75:
-      return "Outra instância já está em execução";
+      return "Outra instancia ja esta em execucao";
     case 0xC0000005:
-      return "Access Violation (acesso inválido à memória)";
+      return "Access Violation (acesso invalido a memoria)";
     case 0xC000001D:
-      return "Illegal Instruction (instrução inválida)";
+      return "Illegal Instruction (instrucao invalida)";
     case 0xC00000FD:
       return "Stack Overflow (estouro de pilha)";
     case 0xC0000135:
-      return "DLL obrigatória não encontrada (STATUS_DLL_NOT_FOUND)";
+      return "DLL obrigatoria nao encontrada (STATUS_DLL_NOT_FOUND)";
     case 0xC0000409:
       return "Stack Buffer Overrun / Fast Fail";
     default:
@@ -280,10 +280,10 @@ std::vector<DetectedGpu> EnumerateHardwareGpus() {
   }
 
   auto vendor_rank = [](uint32_t vid) -> int {
-    if (vid == 0x10DE || vid == 0x1002) {  // NVIDIA / AMD discrete
+    if (vid == 0x10DE || vid == 0x1002) {
       return 2;
     }
-    if (vid == 0x8086) {  // Intel
+    if (vid == 0x8086) {
       return 1;
     }
     return 0;
@@ -344,6 +344,73 @@ std::string QueryHostSummary(const std::vector<DetectedGpu>& gpus) {
                      si.dwNumberOfProcessors, ram_mb, gpu_str);
 }
 
+// Captures any pressed keyboard key or mouse button and maps it to the exact ReXGlue key name.
+std::string CaptureNextRexKeyName() {
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    return "LMB";
+  }
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    return "RMB";
+  }
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) {
+    return "MMB";
+  }
+  if (ImGui::IsMouseClicked(3)) {
+    return "Mouse4";
+  }
+  if (ImGui::IsMouseClicked(4)) {
+    return "Mouse5";
+  }
+
+  struct KeyMap {
+    ImGuiKey key;
+    const char* name;
+  };
+  static constexpr KeyMap kMap[] = {
+      {ImGuiKey_A, "A"},           {ImGuiKey_B, "B"},           {ImGuiKey_C, "C"},
+      {ImGuiKey_D, "D"},           {ImGuiKey_E, "E"},           {ImGuiKey_F, "F"},
+      {ImGuiKey_G, "G"},           {ImGuiKey_H, "H"},           {ImGuiKey_I, "I"},
+      {ImGuiKey_J, "J"},           {ImGuiKey_K, "K"},           {ImGuiKey_L, "L"},
+      {ImGuiKey_M, "M"},           {ImGuiKey_N, "N"},           {ImGuiKey_O, "O"},
+      {ImGuiKey_P, "P"},           {ImGuiKey_Q, "Q"},           {ImGuiKey_R, "R"},
+      {ImGuiKey_S, "S"},           {ImGuiKey_T, "T"},           {ImGuiKey_U, "U"},
+      {ImGuiKey_V, "V"},           {ImGuiKey_W, "W"},           {ImGuiKey_X, "X"},
+      {ImGuiKey_Y, "Y"},           {ImGuiKey_Z, "Z"},           {ImGuiKey_0, "0"},
+      {ImGuiKey_1, "1"},           {ImGuiKey_2, "2"},           {ImGuiKey_3, "3"},
+      {ImGuiKey_4, "4"},           {ImGuiKey_5, "5"},           {ImGuiKey_6, "6"},
+      {ImGuiKey_7, "7"},           {ImGuiKey_8, "8"},           {ImGuiKey_9, "9"},
+      {ImGuiKey_Space, "Space"},   {ImGuiKey_Enter, "Return"},  {ImGuiKey_Tab, "Tab"},
+      {ImGuiKey_Backspace, "Backspace"},
+      {ImGuiKey_Delete, "Delete"}, {ImGuiKey_Insert, "Insert"}, {ImGuiKey_Home, "Home"},
+      {ImGuiKey_End, "End"},       {ImGuiKey_PageUp, "PageUp"}, {ImGuiKey_PageDown, "PageDown"},
+      {ImGuiKey_UpArrow, "Up"},    {ImGuiKey_DownArrow, "Down"},
+      {ImGuiKey_LeftArrow, "Left"},{ImGuiKey_RightArrow, "Right"},
+      {ImGuiKey_LeftShift, "LShift"},   {ImGuiKey_RightShift, "RShift"},
+      {ImGuiKey_LeftCtrl, "LCtrl"},     {ImGuiKey_RightCtrl, "RCtrl"},
+      {ImGuiKey_LeftAlt, "LAlt"},       {ImGuiKey_RightAlt, "RAlt"},
+      {ImGuiKey_Comma, "Comma"},        {ImGuiKey_Period, "Period"},
+      {ImGuiKey_Semicolon, "Semicolon"},{ImGuiKey_Slash, "Slash"},
+      {ImGuiKey_Minus, "Minus"},        {ImGuiKey_Equal, "Plus"},
+      {ImGuiKey_LeftBracket, "LBracket"}, {ImGuiKey_RightBracket, "RBracket"},
+      {ImGuiKey_Apostrophe, "Quote"},   {ImGuiKey_GraveAccent, "Backtick"},
+      {ImGuiKey_Keypad0, "Numpad0"},    {ImGuiKey_Keypad1, "Numpad1"},
+      {ImGuiKey_Keypad2, "Numpad2"},    {ImGuiKey_Keypad3, "Numpad3"},
+      {ImGuiKey_Keypad4, "Numpad4"},    {ImGuiKey_Keypad5, "Numpad5"},
+      {ImGuiKey_Keypad6, "Numpad6"},    {ImGuiKey_Keypad7, "Numpad7"},
+      {ImGuiKey_Keypad8, "Numpad8"},    {ImGuiKey_Keypad9, "Numpad9"},
+      {ImGuiKey_F1, "F1"},         {ImGuiKey_F2, "F2"},         {ImGuiKey_F5, "F5"},
+      {ImGuiKey_F6, "F6"},         {ImGuiKey_F8, "F8"},         {ImGuiKey_F9, "F9"},
+      {ImGuiKey_F11, "F11"},       {ImGuiKey_F12, "F12"},
+  };
+
+  for (const auto& entry : kMap) {
+    if (ImGui::IsKeyPressed(entry.key, false)) {
+      return entry.name;
+    }
+  }
+  return {};
+}
+
 enum class LogSeverity : uint8_t { kInfo, kWarn, kError, kStub, kHeader };
 
 struct LogLine {
@@ -370,11 +437,45 @@ LogSeverity ClassifyLogLine(const std::string& line) {
   return LogSeverity::kInfo;
 }
 
+struct ControlRowSpec {
+  const char* label;
+  std::string ben10::ControlConfig::*member;
+};
+
+constexpr ControlRowSpec kControlRows[] = {
+    {"A (Pular / Confirmar)", &ben10::ControlConfig::key_a},
+    {"B (Esquivar / Voltar)", &ben10::ControlConfig::key_b},
+    {"X (Ataque Leve)", &ben10::ControlConfig::key_x},
+    {"Y (Ataque Pesado)", &ben10::ControlConfig::key_y},
+    {"LB (Ombro Esquerdo)", &ben10::ControlConfig::key_lb},
+    {"RB (Ombro Direito)", &ben10::ControlConfig::key_rb},
+    {"LT (Gatilho Esquerdo)", &ben10::ControlConfig::key_lt},
+    {"RT (Gatilho Direito)", &ben10::ControlConfig::key_rt},
+    {"Start (Pausar / Menu)", &ben10::ControlConfig::key_start},
+    {"Select / Back", &ben10::ControlConfig::key_back},
+    {"Analogico Esq - Cima", &ben10::ControlConfig::key_ls_up},
+    {"Analogico Esq - Baixo", &ben10::ControlConfig::key_ls_down},
+    {"Analogico Esq - Esquerda", &ben10::ControlConfig::key_ls_left},
+    {"Analogico Esq - Direita", &ben10::ControlConfig::key_ls_right},
+    {"Analogico Esq - Clique (L3)", &ben10::ControlConfig::key_ls_press},
+    {"Analogico Dir - Cima", &ben10::ControlConfig::key_rs_up},
+    {"Analogico Dir - Baixo", &ben10::ControlConfig::key_rs_down},
+    {"Analogico Dir - Esquerda", &ben10::ControlConfig::key_rs_left},
+    {"Analogico Dir - Direita", &ben10::ControlConfig::key_rs_right},
+    {"Analogico Dir - Clique (R3)", &ben10::ControlConfig::key_rs_press},
+    {"D-Pad - Cima", &ben10::ControlConfig::key_dpad_up},
+    {"D-Pad - Baixo", &ben10::ControlConfig::key_dpad_down},
+    {"D-Pad - Esquerda", &ben10::ControlConfig::key_dpad_left},
+    {"D-Pad - Direita", &ben10::ControlConfig::key_dpad_right},
+};
+
 struct LauncherState {
   std::filesystem::path exe_dir;
   std::filesystem::path config_path;
   std::filesystem::path logs_dir;
   std::filesystem::path latest_log_path;
+  std::filesystem::path mods_dir;
+  std::filesystem::path backups_dir;
   std::filesystem::path game_exe_path;
 
   ben10::AppConfig config;
@@ -387,20 +488,27 @@ struct LauncherState {
   bool toast_is_error = false;
   double toast_until = 0.0;
 
+  // Mods list
+  std::vector<ben10::ModInfo> discovered_mods;
+
+  // Controls interactive capture state
+  int capturing_bind_idx = -1;
+  bool capture_armed = false;
+
   // Game process monitoring
   HANDLE game_process = nullptr;
   DWORD game_pid = 0;
   bool game_running = false;
   bool show_crash_banner = false;
   DWORD last_exit_code = 0;
-  int active_tab_request = -1;  // 0 = Play/Settings, 1 = Diagnostics
+  int active_tab_request = -1;  // 0=Config, 1=Controls, 2=Mods, 3=Logs
 
   // Log viewer state
   std::vector<LogLine> log_lines;
   size_t count_errors = 0;
   size_t count_warns = 0;
   size_t count_stubs = 0;
-  int log_filter = 0;  // 0=All, 1=Errors, 2=Warnings, 3=Stubs
+  int log_filter = 0;
   std::array<char, 128> log_search{};
   bool log_autoscroll = true;
   std::vector<std::string> log_files;
@@ -420,7 +528,37 @@ struct LauncherState {
   void SetToast(const std::string& msg, bool is_error, double now_sec) {
     toast_msg = msg;
     toast_is_error = is_error;
-    toast_until = now_sec + 5.0;
+    toast_until = now_sec + 5.5;
+  }
+
+  void RefreshMods() {
+    mods_dir = ben10::ResolvePathRelativeTo(exe_dir, config.mods_dir);
+    discovered_mods = ben10::ScanModsDirectory(mods_dir);
+  }
+
+  bool IsModEnabled(const std::string& folder_name) const {
+    return std::find(config.enabled_mods.begin(), config.enabled_mods.end(), folder_name) !=
+           config.enabled_mods.end();
+  }
+
+  void SetModEnabled(const std::string& folder_name, bool enable) {
+    auto it = std::find(config.enabled_mods.begin(), config.enabled_mods.end(), folder_name);
+    if (enable && it == config.enabled_mods.end()) {
+      config.enabled_mods.push_back(folder_name);
+    } else if (!enable && it != config.enabled_mods.end()) {
+      config.enabled_mods.erase(it);
+    }
+  }
+
+  void MoveEnabledMod(size_t idx, int delta) {
+    if (config.enabled_mods.empty()) {
+      return;
+    }
+    const int target = static_cast<int>(idx) + delta;
+    if (target < 0 || target >= static_cast<int>(config.enabled_mods.size())) {
+      return;
+    }
+    std::swap(config.enabled_mods[idx], config.enabled_mods[static_cast<size_t>(target)]);
   }
 
   void RefreshLogs() {
@@ -465,7 +603,7 @@ struct LauncherState {
 
   std::string BuildDiagnosticReport() const {
     std::ostringstream ss;
-    ss << "### Ben 10: Alien Force - Vilgax Attacks — Relatório de Diagnóstico\n";
+    ss << "### Ben 10: Alien Force - Vilgax Attacks — Relatorio de Diagnostico\n";
     ss << "- **Launcher Build:** v" << BEN10_BUILD_VERSION << " (commit `" << BEN10_GIT_COMMIT
        << "`)\n";
     ss << "- **Host:** " << host_summary << "\n";
@@ -481,19 +619,21 @@ struct LauncherState {
       ss << "\n";
     }
     ss << "- **Config:** resolution=`" << config.resolution << "` scale=`"
-       << config.resolution_scale << "x` mode=`" << config.window_mode
-       << "` vsync=`" << (config.vsync ? "true" : "false") << "` unlock_fps=`"
+       << config.resolution_scale << "x` mode=`" << config.window_mode << "` vsync=`"
+       << (config.vsync ? "true" : "false") << "` unlock_fps=`"
        << (config.unlock_fps ? "true" : "false") << "` gpu_adapter=`" << config.gpu_adapter
-       << "` log_level=`" << config.log_level << "`\n";
+       << "` skip_intro=`" << (config.skip_intro ? "true" : "false") << "` overlay=`"
+       << (config.show_overlay ? config.overlay_position : "off") << "` mods=`"
+       << config.enabled_mods.size() << "` log_level=`" << config.log_level << "`\n";
     if (show_crash_banner) {
-      ss << "- **Último Exit Code:** `" << last_exit_code << "` (`0x" << std::hex << std::uppercase
+      ss << "- **Ultimo Exit Code:** `" << last_exit_code << "` (`0x" << std::hex << std::uppercase
          << last_exit_code << std::dec << "` — " << DescribeExitCode(last_exit_code) << ")\n";
     }
     ss << "- **Contadores (`latest.log`):** linhas=" << log_lines.size()
        << " | errors=" << count_errors << " | warnings=" << count_warns
        << " | stubs=" << count_stubs << "\n\n";
 
-    ss << "#### Últimos Erros / Stubs Detectados\n```text\n";
+    ss << "#### Ultimos Erros / Stubs Detectados\n```text\n";
     size_t notable_written = 0;
     for (auto it = log_lines.rbegin(); it != log_lines.rend() && notable_written < 25; ++it) {
       if (it->severity == LogSeverity::kError || it->severity == LogSeverity::kStub) {
@@ -506,7 +646,7 @@ struct LauncherState {
     }
     ss << "```\n\n";
 
-    ss << "#### Últimas 40 Linhas de `logs/latest.log`\n```text\n";
+    ss << "#### Ultimas 40 Linhas de `logs/latest.log`\n```text\n";
     const size_t start = log_lines.size() > 40 ? log_lines.size() - 40 : 0;
     for (size_t i = start; i < log_lines.size(); ++i) {
       ss << log_lines[i].text << "\n";
@@ -546,7 +686,6 @@ void ApplyOmnitrixTheme() {
   c[ImGuiCol_FrameBgHovered] = ImVec4(0.15f, 0.21f, 0.26f, 1.00f);
   c[ImGuiCol_FrameBgActive] = ImVec4(0.18f, 0.25f, 0.30f, 1.00f);
 
-  // Omnitrix emerald green accents
   c[ImGuiCol_CheckMark] = ImVec4(0.13f, 0.85f, 0.42f, 1.00f);
   c[ImGuiCol_SliderGrab] = ImVec4(0.13f, 0.78f, 0.38f, 1.00f);
   c[ImGuiCol_SliderGrabActive] = ImVec4(0.18f, 0.90f, 0.46f, 1.00f);
@@ -578,19 +717,19 @@ bool LaunchGame(LauncherState& state, HWND hwnd, double now_sec) {
       ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
   const std::filesystem::path xex_path = resolved_game_root / "default.xex";
   if (!std::filesystem::exists(xex_path, ec)) {
-    state.SetToast("default.xex não encontrado em: " + ben10::PathToUtf8(resolved_game_root), true,
+    state.SetToast("default.xex nao encontrado em: " + ben10::PathToUtf8(resolved_game_root), true,
                    now_sec);
     return false;
   }
   if (!std::filesystem::exists(state.game_exe_path, ec)) {
-    state.SetToast("ben10_recomp.exe não encontrado na pasta do launcher!", true, now_sec);
+    state.SetToast("ben10_recomp.exe nao encontrado na pasta do launcher!", true, now_sec);
     return false;
   }
 
-  // Ensure saves and logs directories exist before launch
   std::filesystem::create_directories(
       ben10::ResolvePathRelativeTo(state.exe_dir, state.config.saves_dir), ec);
   std::filesystem::create_directories(state.logs_dir, ec);
+  std::filesystem::create_directories(state.mods_dir, ec);
 
   std::wstring cmdline = L"\"" + state.game_exe_path.native() + L"\"";
   STARTUPINFOW si{};
@@ -637,13 +776,13 @@ void PollGameProcess(LauncherState& state, HWND hwnd, double now_sec) {
 
     if (exit_code != 0) {
       state.show_crash_banner = true;
-      state.active_tab_request = 1;  // Switch directly to Diagnostics & Logs
-      state.SetToast(std::format("O jogo encerrou com erro (código {} / 0x{:08X})", exit_code,
+      state.active_tab_request = 3;  // Switch directly to Diagnostics & Logs tab
+      state.SetToast(std::format("O jogo encerrou com erro (codigo {} / 0x{:08X})", exit_code,
                                  exit_code),
                      true, now_sec);
     } else {
       state.show_crash_banner = false;
-      state.SetToast("Sessão encerrada normalmente.", false, now_sec);
+      state.SetToast("Sessao encerrada normalmente.", false, now_sec);
     }
   }
 }
@@ -663,12 +802,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
   RegisterClassExW(&wc);
 
-  const int init_w = 980;
-  const int init_h = 760;
+  const int init_w = 1020;
+  const int init_h = 780;
   const int screen_w = GetSystemMetrics(SM_CXSCREEN);
   const int screen_h = GetSystemMetrics(SM_CYSCREEN);
-  const int pos_x = std::max(40, (screen_w - init_w) / 2);
-  const int pos_y = std::max(40, (screen_h - init_h) / 2);
+  const int pos_x = std::max(30, (screen_w - init_w) / 2);
+  const int pos_y = std::max(30, (screen_h - init_h) / 2);
 
   HWND hwnd = CreateWindowExW(
       0, wc.lpszClassName, L"Ben 10: Alien Force - Vilgax Attacks | Launcher",
@@ -679,7 +818,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     return 1;
   }
 
-  // Enable dark Windows 10/11 title bar
   BOOL dark_mode = TRUE;
   DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode,
                         sizeof(dark_mode));
@@ -699,11 +837,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-  io.IniFilename = nullptr;  // Keep folder clean (no imgui.ini clutter)
+  io.IniFilename = nullptr;
 
   ApplyOmnitrixTheme();
 
-  // Load crisp Windows system fonts (Segoe UI + Consolas for log viewer)
   ImFont* ui_font = nullptr;
   ImFont* title_font = nullptr;
   ImFont* mono_font = nullptr;
@@ -734,6 +871,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
   state.config_path = state.exe_dir / "config.json";
   state.logs_dir = state.exe_dir / "logs";
   state.latest_log_path = state.logs_dir / "latest.log";
+  state.backups_dir = state.exe_dir / "saves_backup";
   state.game_exe_path = state.exe_dir / "ben10_recomp.exe";
   state.detected_gpus = EnumerateHardwareGpus();
   state.host_summary = QueryHostSummary(state.detected_gpus);
@@ -747,6 +885,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
   }
   state.SyncBuffersFromConfig();
+  state.RefreshMods();
   state.RefreshLogs();
 
   bool done = false;
@@ -766,7 +905,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     const double now_sec = ImGui::GetTime();
     PollGameProcess(state, hwnd, now_sec);
 
-    // Stay near 0% CPU/GPU while minimized (e.g., while playing the game)
     if (IsIconic(hwnd)) {
       Sleep(100);
       continue;
@@ -783,6 +921,27 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
 
+    // Handle active interactive key/mouse capture on Controls tab
+    if (state.capturing_bind_idx >= 0) {
+      if (!state.capture_armed) {
+        state.capture_armed = true;
+      } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        state.capturing_bind_idx = -1;
+        state.capture_armed = false;
+        state.SetToast("Captura cancelada.", false, now_sec);
+      } else {
+        std::string captured = CaptureNextRexKeyName();
+        if (!captured.empty()) {
+          const auto& spec = kControlRows[state.capturing_bind_idx];
+          state.config.controls.*(spec.member) = captured;
+          state.SetToast(std::format("'{}' mapeado para [{}]", spec.label, captured), false,
+                         now_sec);
+          state.capturing_bind_idx = -1;
+          state.capture_armed = false;
+        }
+      }
+    }
+
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->Pos);
     ImGui::SetNextWindowSize(viewport->Size);
@@ -793,7 +952,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     ImGui::Begin("##Ben10LauncherRoot", nullptr, kRootFlags);
 
-    // Check live game files status
     const std::filesystem::path resolved_game_root =
         ben10::ResolvePathRelativeTo(state.exe_dir, std::string(state.game_root_buf.data()));
     const std::filesystem::path xex_path = resolved_game_root / "default.xex";
@@ -804,7 +962,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         std::filesystem::exists(state.game_exe_path, check_ec) && !check_ec;
 
     // ===================== HEADER BANNER =====================
-    ImGui::BeginChild("##HeaderCard", ImVec2(0, 82), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("##HeaderCard", ImVec2(0, 0),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     if (title_font) {
       ImGui::PushFont(title_font);
     }
@@ -817,7 +976,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
     ImGui::TextDisabled("v%s (%s)", BEN10_BUILD_VERSION, BEN10_GIT_COMMIT);
 
-    // Status pills row
     if (has_xex) {
       ImGui::TextColored(ImVec4(0.20f, 0.88f, 0.45f, 1.00f),
                          "[OK] default.xex encontrado (%.2f MB)",
@@ -838,13 +996,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     } else {
       ImGui::TextColored(ImVec4(0.20f, 0.88f, 0.45f, 1.00f), "[PRONTO] ben10_recomp.exe");
     }
+    if (!state.config.enabled_mods.empty()) {
+      ImGui::SameLine();
+      ImGui::TextDisabled(" | ");
+      ImGui::SameLine();
+      ImGui::TextColored(ImVec4(0.42f, 0.85f, 1.00f, 1.00f), "[MODS] %zu ativo(s)",
+                         state.config.enabled_mods.size());
+    }
     ImGui::EndChild();
 
     // ===================== CRASH ALERT BANNER =====================
     if (state.show_crash_banner) {
       ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.28f, 0.08f, 0.08f, 1.00f));
       ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.25f, 0.25f, 1.00f));
-      ImGui::BeginChild("##CrashBanner", ImVec2(0, 74), ImGuiChildFlags_Borders);
+      ImGui::BeginChild("##CrashBanner", ImVec2(0, 0),
+                        ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
       ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f),
                          "ATENCAO: O jogo fechou com erro! Exit code: %lu (0x%08lX) - %s",
                          static_cast<unsigned long>(state.last_exit_code),
@@ -867,10 +1033,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
       ImGui::PopStyleColor(2);
     }
 
-    // Reserve footer space for Play + Save bar
     const float footer_height = 68.0f;
     const float content_height =
-        std::max(200.0f, ImGui::GetContentRegionAvail().y - footer_height);
+        std::max(220.0f, ImGui::GetContentRegionAvail().y - footer_height);
 
     ImGui::BeginChild("##MainTabsArea", ImVec2(0, content_height), ImGuiChildFlags_None);
     if (ImGui::BeginTabBar("##LauncherTabs")) {
@@ -878,13 +1043,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           (state.active_tab_request == 0) ? ImGuiTabItemFlags_SetSelected : 0;
       ImGuiTabItemFlags tab1_flags =
           (state.active_tab_request == 1) ? ImGuiTabItemFlags_SetSelected : 0;
+      ImGuiTabItemFlags tab2_flags =
+          (state.active_tab_request == 2) ? ImGuiTabItemFlags_SetSelected : 0;
+      ImGuiTabItemFlags tab3_flags =
+          (state.active_tab_request == 3) ? ImGuiTabItemFlags_SetSelected : 0;
       state.active_tab_request = -1;
 
-      // ==================== TAB 1: CONFIGURACOES ====================
+      // ==================== TAB 1: JOGAR & CONFIGURACOES ====================
       if (ImGui::BeginTabItem("Jogar & Configuracoes", nullptr, tab0_flags)) {
         ImGui::Spacing();
 
-        // Card: Pastas do Jogo e Saves (auto-sized so no controls are ever clipped)
+        // Card: Pastas do Jogo, Saves e Backup
         ImGui::BeginChild("##PathsCard", ImVec2(0, 0),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
         ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f), "Arquivos do Jogo & Saves");
@@ -913,7 +1082,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui::Text("Pasta de Saves (saves/):");
         const std::filesystem::path resolved_saves_dir =
             ben10::ResolvePathRelativeTo(state.exe_dir, std::string(state.saves_dir_buf.data()));
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 196.0f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 368.0f);
         ImGui::InputText("##SavesDirInput", state.saves_dir_buf.data(), state.saves_dir_buf.size());
         ImGui::SameLine();
         if (ImGui::Button("Procurar...##Saves", ImVec2(105, 0))) {
@@ -928,16 +1097,72 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (ImGui::Button("Abrir##Saves", ImVec2(72, 0))) {
           OpenPathInExplorer(resolved_saves_dir);
         }
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.34f, 0.52f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.44f, 0.68f, 1.00f));
+        if (ImGui::Button("Backup dos Saves", ImVec2(162, 0))) {
+          std::filesystem::path zip_out;
+          size_t count = 0;
+          std::string zip_err;
+          if (ben10::BackupSavesToZip(resolved_saves_dir, state.backups_dir, zip_out, count,
+                                      zip_err)) {
+            state.SetToast(std::format("Backup criado: saves_backup/{} ({} arquivo(s))",
+                                       ben10::PathToUtf8(zip_out.filename()), count),
+                           false, now_sec);
+          } else {
+            state.SetToast(zip_err, true, now_sec);
+          }
+        }
+        ImGui::PopStyleColor(2);
         ImGui::EndChild();
 
         ImGui::Spacing();
 
-        // Card: Video, Desempenho e Log (auto-sized inside scrollable tab area)
+        // Card: Video, Presets, Overlay e QoL
         ImGui::BeginChild("##VideoCard", ImVec2(0, 0),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
         ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
-                           "Video, Desempenho e Depuracao");
+                           "Video, Desempenho, Overlay e Qualidade de Vida");
         ImGui::Separator();
+
+        // Quick Presets bar
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Presets Rapidos:");
+        ImGui::SameLine();
+        if (ImGui::Button("Original (720p)")) {
+          state.config.resolution = "720p";
+          state.config.resolution_scale = 1;
+          state.config.window_mode = "borderless";
+          state.config.fullscreen = true;
+          state.config.vsync = true;
+          state.config.unlock_fps = false;
+          state.SetToast("Preset 'Original (720p + 1x)' aplicado.", false, now_sec);
+        }
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.11f, 0.45f, 0.24f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.14f, 0.58f, 0.30f, 1.00f));
+        if (ImGui::Button("Recomendado (1080p + 2x)")) {
+          state.config.resolution = "1080p";
+          state.config.resolution_scale = 2;
+          state.config.window_mode = "borderless";
+          state.config.fullscreen = true;
+          state.config.vsync = true;
+          state.config.unlock_fps = false;
+          state.SetToast("Preset 'Recomendado (1080p + 2x)' aplicado.", false, now_sec);
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::SameLine();
+        if (ImGui::Button("Ultra (1440p / 4K)")) {
+          state.config.resolution = "4K";
+          state.config.resolution_scale = 3;
+          state.config.window_mode = "borderless";
+          state.config.fullscreen = true;
+          state.config.vsync = true;
+          state.config.unlock_fps = false;
+          state.SetToast("Preset 'Ultra (4K + 3x)' aplicado.", false, now_sec);
+        }
+
+        ImGui::Spacing();
 
         if (ImGui::BeginTable("##SettingsGrid", 2, ImGuiTableFlags_SizingStretchProp)) {
           ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 230.0f);
@@ -952,14 +1177,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           std::string gpu_preview = "Automatico (Priorizar GPU Dedicada)";
           if (state.config.gpu_adapter == -1 && !state.detected_gpus.empty()) {
             const auto& top = state.detected_gpus.front();
-            gpu_preview =
-                std::format("Automatico -> {} ({} MB)", top.name, top.vram_mb);
+            gpu_preview = std::format("Automatico -> {} ({} MB)", top.name, top.vram_mb);
           } else if (state.config.gpu_adapter >= 0) {
             bool found = false;
             for (const auto& g : state.detected_gpus) {
               if (static_cast<int>(g.dxgi_index) == state.config.gpu_adapter) {
-                gpu_preview = std::format("{} ({} MB) [DXGI #{}]", g.name, g.vram_mb,
-                                          g.dxgi_index);
+                gpu_preview =
+                    std::format("{} ({} MB) [DXGI #{}]", g.name, g.vram_mb, g.dxgi_index);
                 found = true;
                 break;
               }
@@ -968,7 +1192,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
               gpu_preview = std::format("DXGI Adapter #{}", state.config.gpu_adapter);
             }
           }
-          ImGui::SetNextItemWidth(std::min(460.0f, ImGui::GetContentRegionAvail().x));
+          ImGui::SetNextItemWidth(std::min(480.0f, ImGui::GetContentRegionAvail().x));
           if (ImGui::BeginCombo("##GpuAdapterCombo", gpu_preview.c_str())) {
             const bool auto_selected = (state.config.gpu_adapter == -1);
             std::string auto_label = "Automatico (Priorizar GPU Dedicada)";
@@ -1069,6 +1293,31 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             }
           }
 
+          // Skip Intro
+          ImGui::TableNextRow();
+          ImGui::TableSetColumnIndex(0);
+          ImGui::AlignTextToFramePadding();
+          ImGui::Text("Inicializacao Rapida:");
+          ImGui::TableSetColumnIndex(1);
+          ImGui::Checkbox("Pular videos de logos iniciais (Cartoon Network, D3, Havok, Papaya)",
+                          &state.config.skip_intro);
+
+          // Performance Metrics Overlay
+          ImGui::TableNextRow();
+          ImGui::TableSetColumnIndex(0);
+          ImGui::AlignTextToFramePadding();
+          ImGui::Text("Overlay de Metricas:");
+          ImGui::TableSetColumnIndex(1);
+          ImGui::Checkbox("Exibir FPS / Frametime / GPU / RAM (atalho F10)",
+                          &state.config.show_overlay);
+          ImGui::SameLine(0.0f, 14.0f);
+          const char* pos_labels[] = {"Superior Esquerdo", "Superior Direito"};
+          int pos_idx = (state.config.overlay_position == "top_right") ? 1 : 0;
+          ImGui::SetNextItemWidth(175.0f);
+          if (ImGui::Combo("##OverlayPosCombo", &pos_idx, pos_labels, 2)) {
+            state.config.overlay_position = (pos_idx == 1) ? "top_right" : "top_left";
+          }
+
           // Log level
           ImGui::TableNextRow();
           ImGui::TableSetColumnIndex(0);
@@ -1095,8 +1344,226 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui::EndTabItem();
       }
 
-      // ==================== TAB 2: DIAGNOSTICO E LOGS ====================
-      if (ImGui::BeginTabItem("Diagnostico & Logs", nullptr, tab1_flags)) {
+      // ==================== TAB 2: CONTROLES ====================
+      if (ImGui::BeginTabItem("Controles", nullptr, tab1_flags)) {
+        ImGui::Spacing();
+
+        ImGui::BeginChild("##ControlsTopCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::TextColored(ImVec4(0.18f, 0.90f, 0.46f, 1.00f),
+                           "Mapeamento de Teclado & Mouse (Controle Virtual Xbox 360)");
+        ImGui::Separator();
+
+        ImGui::Checkbox("Ativar Teclado e Mouse (M&K)", &state.config.controls.mnk_mode);
+        ImGui::SameLine(0.0f, 20.0f);
+        ImGui::Checkbox("Camera com o Mouse (Analogico Direito)",
+                        &state.config.controls.mnk_mouse);
+        ImGui::SameLine(0.0f, 20.0f);
+        if (ImGui::Button("Restaurar Controles Padrao")) {
+          state.config.controls = ben10::ControlConfig{};
+          state.capturing_bind_idx = -1;
+          state.capture_armed = false;
+          state.SetToast("Controles restaurados para o padrao.", false, now_sec);
+        }
+
+        ImGui::SetNextItemWidth(260.0f);
+        ImGui::SliderInt("Sensibilidade do Mouse (%)", &state.config.controls.mnk_sensitivity_pct,
+                         25, 300, "%d%%");
+        ImGui::SameLine(0.0f, 16.0f);
+        ImGui::TextDisabled("Controles Xbox / DualSense / USB tambem funcionam automaticamente.");
+        ImGui::EndChild();
+
+        ImGui::Spacing();
+
+        ImGui::BeginChild("##ControlsTableArea", ImVec2(0, 0), ImGuiChildFlags_Borders);
+        if (ImGui::BeginTable("##KeybindTable", 3,
+                              ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
+                                  ImGuiTableFlags_SizingStretchProp)) {
+          ImGui::TableSetupColumn("Botao Xbox 360", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+          ImGui::TableSetupColumn("Tecla / Mouse (separar alternativas por virgula)",
+                                  ImGuiTableColumnFlags_WidthStretch);
+          ImGui::TableSetupColumn("Capturar", ImGuiTableColumnFlags_WidthFixed, 210.0f);
+          ImGui::TableHeadersRow();
+
+          for (int i = 0; i < static_cast<int>(std::size(kControlRows)); ++i) {
+            const auto& row = kControlRows[i];
+            std::string& binding_ref = state.config.controls.*(row.member);
+
+            ImGui::TableNextRow();
+            ImGui::PushID(i);
+
+            ImGui::TableSetColumnIndex(0);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(row.label);
+
+            ImGui::TableSetColumnIndex(1);
+            std::array<char, 96> key_buf{};
+            std::snprintf(key_buf.data(), key_buf.size(), "%s", binding_ref.c_str());
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::InputText("##BindInput", key_buf.data(), key_buf.size())) {
+              binding_ref = std::string(key_buf.data());
+            }
+
+            ImGui::TableSetColumnIndex(2);
+            const bool is_capturing = (state.capturing_bind_idx == i);
+            if (is_capturing) {
+              ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.65f, 0.30f, 1.00f));
+              ImGui::Button("Pressione tecla/mouse...", ImVec2(-1.0f, 0));
+              ImGui::PopStyleColor();
+            } else {
+              if (ImGui::Button("Remapear", ImVec2(110.0f, 0))) {
+                state.capturing_bind_idx = i;
+                state.capture_armed = false;
+              }
+              ImGui::SameLine();
+              if (ImGui::Button("Limpar", ImVec2(80.0f, 0))) {
+                binding_ref.clear();
+              }
+            }
+
+            ImGui::PopID();
+          }
+
+          ImGui::EndTable();
+        }
+        ImGui::EndChild();
+
+        ImGui::EndTabItem();
+      }
+
+      // ==================== TAB 3: MODS ====================
+      if (ImGui::BeginTabItem("Mods", nullptr, tab2_flags)) {
+        ImGui::Spacing();
+
+        if (ImGui::Button("Atualizar Lista")) {
+          state.RefreshMods();
+          state.SetToast(std::format("{} mod(s) encontrado(s) em ./mods/.",
+                                     state.discovered_mods.size()),
+                         false, now_sec);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Abrir Pasta Mods")) {
+          OpenPathInExplorer(state.mods_dir);
+        }
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.11f, 0.48f, 0.25f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.15f, 0.62f, 0.32f, 1.00f));
+        if (ImGui::Button("Criar Template de Mod")) {
+          std::filesystem::path created;
+          std::string mod_err;
+          if (ben10::CreateExampleModTemplate(state.mods_dir, created, mod_err)) {
+            state.RefreshMods();
+            state.SetToast("Template criado em: mods/" + ben10::PathToUtf8(created.filename()),
+                           false, now_sec);
+          } else {
+            state.SetToast(mod_err, true, now_sec);
+          }
+        }
+        ImGui::PopStyleColor(2);
+
+        ImGui::SameLine(0.0f, 16.0f);
+        ImGui::TextDisabled("Ativos: %zu / Encontrados: %zu  (ordem de cima tem maior prioridade)",
+                            state.config.enabled_mods.size(), state.discovered_mods.size());
+
+        ImGui::Spacing();
+
+        ImGui::BeginChild("##ModsListArea", ImVec2(0, 0), ImGuiChildFlags_Borders);
+        if (state.discovered_mods.empty()) {
+          ImGui::TextWrapped(
+              "Nenhum mod encontrado em ./mods/. Clique em 'Criar Template de Mod' para gerar um "
+              "exemplo com mod.json e estrutura de pastas nao-destrutiva.");
+        } else {
+          // Build display list: enabled mods in priority order first, then inactive mods
+          struct DisplayMod {
+            const ben10::ModInfo* info = nullptr;
+            bool enabled = false;
+            size_t priority_index = 0;
+          };
+          std::vector<DisplayMod> display_list;
+          for (size_t p = 0; p < state.config.enabled_mods.size(); ++p) {
+            const auto& fname = state.config.enabled_mods[p];
+            for (const auto& m : state.discovered_mods) {
+              if (m.folder_name == fname) {
+                display_list.push_back({&m, true, p});
+                break;
+              }
+            }
+          }
+          for (const auto& m : state.discovered_mods) {
+            if (!state.IsModEnabled(m.folder_name)) {
+              display_list.push_back({&m, false, 0});
+            }
+          }
+
+          int move_idx = -1;
+          int move_delta = 0;
+          std::string toggle_folder;
+          bool toggle_target = false;
+
+          for (size_t i = 0; i < display_list.size(); ++i) {
+            const auto& dm = display_list[i];
+            const auto& m = *dm.info;
+            ImGui::PushID(static_cast<int>(i));
+
+            ImGui::BeginChild("##ModCard", ImVec2(0, 0),
+                              ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+            bool checked = dm.enabled;
+            if (ImGui::Checkbox("##ModEnable", &checked)) {
+              toggle_folder = m.folder_name;
+              toggle_target = checked;
+            }
+            ImGui::SameLine();
+            if (dm.enabled) {
+              ImGui::TextColored(ImVec4(0.20f, 0.90f, 0.46f, 1.00f), "[#%zu] %s",
+                                 dm.priority_index + 1, m.name.c_str());
+            } else {
+              ImGui::Text("%s", m.name.c_str());
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("v%s  |  por %s  |  pasta: %s (%zu arquivo(s))", m.version.c_str(),
+                                m.author.c_str(), m.folder_name.c_str(), m.file_count);
+
+            if (dm.enabled) {
+              ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 12.0f,
+                                       ImGui::GetContentRegionMax().x - 148.0f));
+              ImGui::BeginDisabled(dm.priority_index == 0);
+              if (ImGui::SmallButton("Subir")) {
+                move_idx = static_cast<int>(dm.priority_index);
+                move_delta = -1;
+              }
+              ImGui::EndDisabled();
+              ImGui::SameLine();
+              ImGui::BeginDisabled(dm.priority_index + 1 >= state.config.enabled_mods.size());
+              if (ImGui::SmallButton("Descer")) {
+                move_idx = static_cast<int>(dm.priority_index);
+                move_delta = +1;
+              }
+              ImGui::EndDisabled();
+            }
+
+            if (!m.description.empty()) {
+              ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+              ImGui::TextWrapped("%s", m.description.c_str());
+              ImGui::PopStyleColor();
+            }
+            ImGui::EndChild();
+            ImGui::PopID();
+          }
+
+          if (!toggle_folder.empty()) {
+            state.SetModEnabled(toggle_folder, toggle_target);
+          }
+          if (move_idx >= 0) {
+            state.MoveEnabledMod(static_cast<size_t>(move_idx), move_delta);
+          }
+        }
+        ImGui::EndChild();
+
+        ImGui::EndTabItem();
+      }
+
+      // ==================== TAB 4: DIAGNOSTICO E LOGS ====================
+      if (ImGui::BeginTabItem("Diagnostico & Logs", nullptr, tab3_flags)) {
         ImGui::Spacing();
 
         if (ImGui::Button("Atualizar Logs")) {
@@ -1121,7 +1588,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         }
         ImGui::PopStyleColor(2);
 
-        // Counters + Filter row
         ImGui::Text("Total: %zu  |", state.log_lines.size());
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.00f, 0.38f, 0.38f, 1.00f), "ERROR: %zu", state.count_errors);
@@ -1257,7 +1723,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
     g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-    g_pSwapChain->Present(1, 0);  // VSync for smooth low-CPU launcher UI
+    g_pSwapChain->Present(1, 0);
   }
 
   if (state.game_process) {
