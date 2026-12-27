@@ -131,6 +131,14 @@ jobs:
             Copy-Item "README.md" -Destination $stageDir -Force
           }
 
+          $controllerDbUrl = "https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt"
+          $controllerDbPath = Join-Path $stageDir "gamecontrollerdb.txt"
+          Write-Host "Downloading SDL GameControllerDB from $controllerDbUrl ..."
+          Invoke-WebRequest -Uri $controllerDbUrl -OutFile $controllerDbPath
+          if (-not (Test-Path $controllerDbPath) -or ((Get-Item $controllerDbPath).Length -lt 1024)) {
+            throw "Failed to download a valid gamecontrollerdb.txt"
+          }
+
           @'
           {
             "game_root": "./extracted",
