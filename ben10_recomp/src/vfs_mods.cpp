@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -438,7 +439,7 @@ class MemoryFileReader final : public rex::filesystem::IFileReader {
  public:
   explicit MemoryFileReader(std::vector<uint8_t> data) : data_(std::move(data)) {}
 
-  rex::Result<size_t> Read(rex::u64 offset, std::span<rex::u8> buffer) override {
+  rex::Result<size_t> Read(std::span<rex::u8> buffer, rex::u64 offset) override {
     if (buffer.empty() || offset >= data_.size()) {
       return rex::Ok<size_t>(0);
     }
