@@ -439,6 +439,8 @@ class MemoryFileReader final : public rex::filesystem::IFileReader {
  public:
   explicit MemoryFileReader(std::vector<uint8_t> data) : data_(std::move(data)) {}
 
+  rex::u64 GetSize() const override { return data_.size(); }
+
   rex::Result<size_t> Read(std::span<rex::u8> buffer, rex::u64 offset) override {
     if (buffer.empty() || offset >= data_.size()) {
       return rex::Ok<size_t>(0);
