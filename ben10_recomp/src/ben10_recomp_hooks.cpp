@@ -1,6 +1,7 @@
 // ben10_recomp - ReXGlue Recompiled Project Hooks
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -10,12 +11,14 @@
 #include <rex/kernel/object/file_object.h>
 #include <rex/kernel/object/object_table.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/logging/log_category.h>
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include "gameplay_tweaks.h"
 #include "generated/default/ben10_recomp_funcs.h"
 #include "photo_mode.h"
+#include "va_script_patcher.h"
 
 namespace {
 
@@ -66,4 +69,43 @@ extern "C" void sub_821A3C38(PPCContext& __restrict ctx, u8* base) {
     }
   }
   __imp__sub_821A3C38(ctx, base);
+}
+
+// Script VM table GetField lookup:
+// 1. Guards against invalid non-pointer object lookups.
+// 2. Injects live Gameplay Mod flags into va_mod_bridge fields.
+extern "C" void sub_822268D0(PPCContext& __restrict ctx, u8* base) {
+  if (ctx.r3.u32 < 0x00010000u || ctx.r3.u32 >= 0xE0000000u) {
+    static std::atomic<uint32_t> guard_hits{0};
+    if (guard_hits.fetch_add(1, std::memory_order_relaxed) < 10) {
+      REXLOG_WARN("CrashGuard[VM]: skipped invalid object lookup r3=0x{:08X} (LR=0x{:08X})",
+                  ctx.r3.u32, static_cast<u32>(ctx.lr));
+    }
+    ctx.r3.u64 = 0;
+    return;
+  }
+
+  const u32 key = ctx.r4.u32;
+  __imp__sub_822268D0(ctx, base);
+
+  const u32 slot = ctx.r3.u32;
+  if (slot >= 0x00010000u && slot < 0xE0000000u) {
+    auto write_bool_float = [&](bool v) {
+      const float f = v ? 1.0f : 0.0f;
+      u32 bits = 0;
+      std::memcpy(&bits, &f, sizeof(bits));
+      REX_STORE_U32(slot + 4u, bits);
+    };
+    if (key == ben10::kBridgeInfEnergyId) {
+      static std::atomic<bool> logged_bridge{false};
+      if (!logged_bridge.exchange(true, std::memory_order_relaxed)) {
+        REXLOG_INFO("VaGameplayMods: VM bridge active (slot=0x{:08X})", slot);
+      }
+      write_bool_float(ben10::gameplay::IsInfiniteEnergy());
+    } else if (key == ben10::kBridgeGodModeId) {
+      write_bool_float(ben10::gameplay::IsGodMode());
+    } else if (key == ben10::kBridgeHardcoreId) {
+      write_bool_float(ben10::gameplay::IsHardcoreMode());
+    }
+  }
 }

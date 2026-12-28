@@ -219,6 +219,9 @@ class Ben10RecompApp : public rex::app::TitleApp {
     diag_sink_guard_.emplace(REX_LOGGER().AddSink(diag_sink_));
 
     ben10::gameplay::SetFovOffset(config_.fov_offset);
+    ben10::gameplay::SetInfiniteEnergy(config_.infinite_energy);
+    ben10::gameplay::SetGodMode(config_.god_mode);
+    ben10::gameplay::SetHardcoreMode(config_.hardcore_mode);
 
     ben10::LogStartupHeader(sys, config_, active_gpu_adapter, config_path, resolved_game_root_,
                                 resolved_saves_dir_, rotation);
@@ -259,7 +262,9 @@ class Ben10RecompApp : public rex::app::TitleApp {
       }
     }
 
-    if (config_.skip_intro || config_.colors.enabled) {
+    const bool need_gameplay_patch =
+        config_.infinite_energy || config_.god_mode || config_.hardcore_mode;
+    if (config_.skip_intro || config_.colors.enabled || need_gameplay_patch) {
       std::filesystem::path target_root = resolved_game_root_;
       if (auto cli_root = GetCommandLine().Get("title.game_root"); cli_root && !cli_root->empty()) {
         target_root = ben10::Utf8ToPath(std::string(*cli_root));
@@ -268,8 +273,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
         target_root = ben10::Utf8ToPath(std::string(*old_cli));
       }
 
-      if (auto provider =
-              ben10::CreateBen10GameProvider(target_root, config_.skip_intro, config_.colors)) {
+      if (auto provider = ben10::CreateBen10GameProvider(target_root, config_.skip_intro,
+                                                         config_.colors, need_gameplay_patch)) {
         return rex::Ok(std::move(provider));
       }
     }
