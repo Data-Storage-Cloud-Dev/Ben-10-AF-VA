@@ -14,8 +14,10 @@
 
 #include "app_config.h"
 #include "diagnostics.h"
+#include "gameplay_tweaks.h"
 #include "generated/default/ben10_recomp_init.h"
 #include "metrics_overlay.h"
+#include "photo_mode.h"
 #include "vfs_mods.h"
 
 namespace {
@@ -215,6 +217,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
     ben10::InstallCrashDiagnostics();
     diag_sink_guard_.emplace(REX_LOGGER().AddSink(diag_sink_));
 
+    ben10::gameplay::SetFovOffset(config_.fov_offset);
+
     ben10::LogStartupHeader(sys, config_, active_gpu_adapter, config_path, resolved_game_root_,
                                 resolved_saves_dir_, rotation);
     REXLOG_INFO(
@@ -231,6 +235,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
   }
 
   rex::Result<void> OnInit() override {
+    ben10::ConfigurePhotoMode(resolved_saves_dir_ / "screenshots");
     ben10::ConfigureMetricsOverlay(selected_gpu_name_, config_.overlay_position);
     auto overlay_res = ben10::RegisterMetricsOverlay(GetUI(), config_.show_overlay);
     if (!overlay_res) {

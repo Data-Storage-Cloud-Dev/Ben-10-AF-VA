@@ -1757,6 +1757,23 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui::EndDisabled();
         ImGui::EndChild();
 
+        ImGui::Spacing();
+
+        ImGui::BeginChild("##CameraPhotoCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f), "Camera & Modo Foto (F9)");
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(320.0f);
+        ImGui::SliderInt("Campo de Visao (FOV)", &state.config.fov_offset, -20, 30, "%+d graus");
+        ImGui::SameLine();
+        if (ImGui::Button("Padrao (0)##ResetFov")) {
+          state.config.fov_offset = 0;
+        }
+        ImGui::TextDisabled(
+            "Modo Foto ao vivo: aperte F9 no jogo (Zoom Q/E ou [/], Grade G, Capturar PNG em "
+            "saves/screenshots/ com P ou F12).");
+        ImGui::EndChild();
+
         ImGui::EndTabItem();
       }
 

@@ -72,6 +72,7 @@ struct AppConfig {
   bool skip_intro = false;
   bool show_overlay = false;
   std::string overlay_position = "top_left";  // "top_left", "top_right"
+  int fov_offset = 0;                         // -20..+30 degrees added to vertical FOV
 
   // Non-destructive Runtime Color Customizer (Ben jacket, Omnitrix, HUD & Aliens)
   CustomColorsConfig colors;
