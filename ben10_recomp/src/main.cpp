@@ -15,8 +15,8 @@
 #include "app_config.h"
 #include "diagnostics.h"
 #include "discord_rpc.h"
-#include "generated/default/ben10_recomp_init.h"
 #include "gameplay_tweaks.h"
+#include "generated/default/ben10_recomp_init.h"
 #include "metrics_overlay.h"
 #include "photo_mode.h"
 #include "vfs_mods.h"
@@ -35,8 +35,6 @@ void ApplyTitleSetting(rex::SettingsRegistry& settings, std::string_view key,
 void ApplyControlBindings(rex::SettingsRegistry& settings, const ben10::ControlConfig& c) {
 #ifdef _WIN32
   ApplyTitleSetting(settings, "hid.drivers", "sdl3,xinput");
-#else
-  ApplyTitleSetting(settings, "hid.drivers", "sdl3");
 #endif
   ApplyTitleSetting(settings, "hid.mnk_mode", c.mnk_mode ? "true" : "false");
   ApplyTitleSetting(settings, "hid.mnk_mouse", c.mnk_mouse ? "true" : "false");
@@ -133,12 +131,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
       ApplyTitleSetting(settings, "gpu.anisotropic_override", "2");
     }
 
-#ifdef _WIN32
-    const bool use_vulkan = (config_.gpu_driver == "vulkan");
-#else
-    const bool use_vulkan = true;
-#endif
-    if (use_vulkan) {
+    if (config_.gpu_driver == "vulkan") {
       if (config_.gpu_adapter >= 0) {
         ApplyTitleSetting(settings, "gpu.vulkan.device", std::to_string(config_.gpu_adapter));
       }
@@ -184,12 +177,6 @@ class Ben10RecompApp : public rex::app::TitleApp {
     ApplyTitleSetting(settings, "gpu.resolution_scale_y",
                       std::to_string(config_.resolution_scale));
 
-#ifdef __ANDROID__
-    ApplyTitleSetting(settings, "ui.fullscreen", "true");
-    ApplyTitleSetting(settings, "ui.fullscreen_exclusive", "false");
-    ApplyTitleSetting(settings, "gpu.resolution_scale_x", "1");
-    ApplyTitleSetting(settings, "gpu.resolution_scale_y", "1");
-#else
     if (config_.window_mode == "windowed") {
       ApplyTitleSetting(settings, "ui.fullscreen", "false");
       ApplyTitleSetting(settings, "ui.fullscreen_exclusive", "false");
@@ -200,7 +187,6 @@ class Ben10RecompApp : public rex::app::TitleApp {
       ApplyTitleSetting(settings, "ui.fullscreen", "true");
       ApplyTitleSetting(settings, "ui.fullscreen_exclusive", "false");
     }
-#endif
 
     if (config_.unlock_fps) {
       ApplyTitleSetting(settings, "gpu.vsync", "false");
@@ -233,12 +219,18 @@ class Ben10RecompApp : public rex::app::TitleApp {
     diag_sink_guard_.emplace(REX_LOGGER().AddSink(diag_sink_));
 
     ben10::gameplay::SetFovOffset(config_.fov_offset);
+    ben10::gameplay::SetInfiniteEnergy(config_.infinite_energy);
+    ben10::gameplay::SetGodMode(config_.god_mode);
+    ben10::gameplay::SetHardcoreMode(config_.hardcore_mode);
+
     ben10::LogStartupHeader(sys, config_, active_gpu_adapter, config_path, resolved_game_root_,
                                 resolved_saves_dir_, rotation);
-    REXLOG_INFO(" QoL/Mods    : skip_intro={} | overlay={} ({}) | mnk_mode={} | active_mods={}",
-                config_.skip_intro ? "on" : "off", config_.show_overlay ? "on" : "off",
-                config_.overlay_position, config_.controls.mnk_mode ? "on" : "off",
-                config_.enabled_mods.size());
+    REXLOG_INFO(
+        " QoL/Mods    : skip_intro={} | overlay={} ({}) | custom_colors={} | mnk_mode={} | "
+        "active_mods={}",
+        config_.skip_intro ? "on" : "off", config_.show_overlay ? "on" : "off",
+        config_.overlay_position, config_.colors.enabled ? "on" : "off",
+        config_.controls.mnk_mode ? "on" : "off", config_.enabled_mods.size());
     if (!loaded && std::filesystem::exists(config_path)) {
       REXLOG_WARN("Failed to parse config.json ({}); using defaults", cfg_err);
     }
@@ -249,7 +241,11 @@ class Ben10RecompApp : public rex::app::TitleApp {
   rex::Result<void> OnInit() override {
     ben10::ConfigurePhotoMode(resolved_saves_dir_ / "screenshots");
     ben10::ConfigureMetricsOverlay(selected_gpu_name_, config_.overlay_position);
-    if (config_.discord_rpc) { ben10::StartDiscordRichPresence("Ben 10: Alien Force - Vilgax Attacks", "Jogando no PC (ReXGlue)"); }
+    if (config_.discord_rpc) {
+      const std::string rpc_state =
+          config_.colors.enabled ? "Visual Personalizado (ReXGlue)" : "Jogando no PC (ReXGlue Native)";
+      ben10::StartDiscordRichPresence("Ben 10: Alien Force - Vilgax Attacks", rpc_state);
+    }
     auto overlay_res = ben10::RegisterMetricsOverlay(GetUI(), config_.show_overlay);
     if (!overlay_res) {
       REXLOG_WARN("Failed to register metrics overlay: {}", overlay_res.error().GetDescription());
@@ -266,7 +262,9 @@ class Ben10RecompApp : public rex::app::TitleApp {
       }
     }
 
-    if (config_.skip_intro || config_.colors.enabled) {
+    const bool need_gameplay_patch =
+        config_.infinite_energy || config_.god_mode || config_.hardcore_mode;
+    if (config_.skip_intro || config_.colors.enabled || need_gameplay_patch) {
       std::filesystem::path target_root = resolved_game_root_;
       if (auto cli_root = GetCommandLine().Get("title.game_root"); cli_root && !cli_root->empty()) {
         target_root = ben10::Utf8ToPath(std::string(*cli_root));
@@ -275,7 +273,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
         target_root = ben10::Utf8ToPath(std::string(*old_cli));
       }
 
-      if (auto provider = ben10::CreateBen10GameProvider(target_root, config_.skip_intro, config_.colors)) {
+      if (auto provider = ben10::CreateBen10GameProvider(target_root, config_.skip_intro,
+                                                         config_.colors, need_gameplay_patch)) {
         return rex::Ok(std::move(provider));
       }
     }
@@ -302,8 +301,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
     if (is_fatal) {
       REXLOG_CRITICAL("Title terminated abnormally: reason={}", reason_name);
       ben10::LogGuestContextIfBound("TitleExit");
-      ben10::StopDiscordRichPresence();
-    diag_sink_.LogSessionSummary();
+      diag_sink_.LogSessionSummary();
       rex::log::Flush();
       rex::app::RequestShutdown(1);
     } else {
