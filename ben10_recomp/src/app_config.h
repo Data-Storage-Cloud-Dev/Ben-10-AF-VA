@@ -51,6 +51,10 @@ struct CustomColorsConfig {
   int omnitrix_b = 20;
   bool recolor_hud_fx = true;
   bool recolor_alien_omnitrix = true;
+  bool alien_tint_enabled = false;
+  int alien_tint_r = 30;
+  int alien_tint_g = 150;
+  int alien_tint_b = 255;
 };
 
 struct AppConfig {
@@ -73,6 +77,7 @@ struct AppConfig {
   bool show_overlay = false;
   std::string overlay_position = "top_left";  // "top_left", "top_right"
   int fov_offset = 0;                         // -20..+30 degrees added to vertical FOV
+  bool discord_rpc = true;
 
   // Non-destructive Runtime Color Customizer (Ben jacket, Omnitrix, HUD & Aliens)
   CustomColorsConfig colors;
