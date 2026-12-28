@@ -473,6 +473,7 @@ void NormalizeConfig(AppConfig& cfg) {
 
   std::string op = ToLowerAscii(cfg.overlay_position);
   cfg.overlay_position = (op == "top_right") ? "top_right" : "top_left";
+  cfg.fov_offset = std::clamp(cfg.fov_offset, -20, 30);
 
   cfg.colors.jacket_r = std::clamp(cfg.colors.jacket_r, 0, 255);
   cfg.colors.jacket_g = std::clamp(cfg.colors.jacket_g, 0, 255);
@@ -570,6 +571,7 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
   read_bool("skip_intro", cfg.skip_intro);
   read_bool("show_overlay", cfg.show_overlay);
   read_str("overlay_position", cfg.overlay_position);
+  read_int("fov_offset", cfg.fov_offset);
 
   read_bool("custom_colors_enabled", cfg.colors.enabled);
   read_int("ben_jacket_r", cfg.colors.jacket_r);
@@ -663,6 +665,7 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
   write_bool("skip_intro", cfg.skip_intro);
   write_bool("show_overlay", cfg.show_overlay);
   write_str("overlay_position", cfg.overlay_position);
+  write_int("fov_offset", cfg.fov_offset);
 
   write_bool("custom_colors_enabled", cfg.colors.enabled);
   write_int("ben_jacket_r", cfg.colors.jacket_r);
