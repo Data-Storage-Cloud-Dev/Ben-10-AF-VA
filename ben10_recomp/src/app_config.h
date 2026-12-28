@@ -79,6 +79,11 @@ struct AppConfig {
   int fov_offset = 0;                         // -20..+30 degrees added to vertical FOV
   bool discord_rpc = true;
 
+  // Gameplay & Challenge Mods
+  bool infinite_energy = false;
+  bool god_mode = false;
+  bool hardcore_mode = false;
+
   // Non-destructive Runtime Color Customizer (Ben jacket, Omnitrix, HUD & Aliens)
   CustomColorsConfig colors;
 
@@ -122,5 +127,11 @@ bool BackupSavesToZip(const std::filesystem::path& saves_dir,
                       const std::filesystem::path& backups_dir,
                       std::filesystem::path& out_zip_path, size_t& out_file_count,
                       std::string& error_out);
+
+bool SaveColorPresetJson(const std::filesystem::path& preset_path,
+                         const CustomColorsConfig& colors, std::string& error_out);
+bool LoadColorPresetJson(const std::filesystem::path& preset_path,
+                         CustomColorsConfig& out_colors, std::string& error_out);
+std::vector<std::string> ListColorPresets(const std::filesystem::path& presets_dir);
 
 }  // namespace ben10

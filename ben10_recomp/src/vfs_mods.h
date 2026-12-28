@@ -17,8 +17,9 @@ std::vector<rex::filesystem::MountSource> BuildModVfsOverlays(
     const std::filesystem::path& mods_dir, const std::vector<std::string>& enabled_mods);
 
 // Creates a read-only IFileSystemProvider over game_root supporting optional opening logo FMV
-// skipping and non-destructive in-memory texture recoloring (Ben jacket, Omnitrix, HUD & Aliens).
+// skipping, non-destructive in-memory texture recoloring, and optional globals.ds gameplay mods.
 std::shared_ptr<rex::filesystem::IFileSystemProvider> CreateBen10GameProvider(
-    const std::filesystem::path& game_root, bool skip_intro, const CustomColorsConfig& colors);
+    const std::filesystem::path& game_root, bool skip_intro, const CustomColorsConfig& colors,
+    bool patch_gameplay_mods = false);
 
 }  // namespace ben10

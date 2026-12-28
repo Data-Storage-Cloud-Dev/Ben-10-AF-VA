@@ -15,6 +15,7 @@
 #include <rex/logging/log_category.h>
 
 #include "app_config.h"
+#include "va_script_patcher.h"
 
 namespace ben10 {
 
@@ -433,12 +434,36 @@ class HostFileReader final : public rex::filesystem::IFileReader {
   std::vector<PatchedRegion> patches_;
 };
 
+class MemoryFileReader final : public rex::filesystem::IFileReader {
+ public:
+  explicit MemoryFileReader(std::vector<uint8_t> data) : data_(std::move(data)) {}
+
+  rex::Result<size_t> Read(rex::u64 offset, std::span<rex::u8> buffer) override {
+    if (buffer.empty() || offset >= data_.size()) {
+      return rex::Ok<size_t>(0);
+    }
+    const size_t avail = data_.size() - static_cast<size_t>(offset);
+    const size_t to_copy = std::min(buffer.size(), avail);
+    std::memcpy(buffer.data(), data_.data() + static_cast<size_t>(offset), to_copy);
+    return rex::Ok<size_t>(static_cast<size_t>(to_copy));
+  }
+
+ private:
+  std::vector<uint8_t> data_;
+};
+
 class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvider {
  public:
   FilteredHostFileProvider(std::filesystem::path root, bool skip_intro,
-                           const CustomColorsConfig& colors)
-      : root_(std::move(root)), skip_intro_(skip_intro), colors_(colors) {
+                           const CustomColorsConfig& colors, bool patch_gameplay_mods)
+      : root_(std::move(root)),
+        skip_intro_(skip_intro),
+        colors_(colors),
+        patch_gameplay_mods_(patch_gameplay_mods) {
     IndexDirectory("", root_);
+    if (patch_gameplay_mods_) {
+      PreparePatchedGlobalsDs();
+    }
   }
 
   rex::Result<rex::filesystem::FileStat> Stat(std::string_view path) override {
@@ -492,6 +517,12 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
       return rex::Err<std::unique_ptr<rex::filesystem::IFileReader>>(rex::filesystem::BuildError(
           rex::filesystem::FileSystemError::kIsDirectory, "is a directory: " + std::string(path)));
     }
+    if (key == "global\\scripts\\globals.ds" && !patched_globals_ds_.empty()) {
+      std::unique_ptr<rex::filesystem::IFileReader> reader =
+          std::make_unique<MemoryFileReader>(patched_globals_ds_);
+      return rex::Ok(std::move(reader));
+    }
+
     std::ifstream in(it->second.host_path, std::ios::binary);
     if (!in.is_open()) {
       return rex::Err<std::unique_ptr<rex::filesystem::IFileReader>>(rex::filesystem::BuildError(
@@ -575,9 +606,45 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
     }
   }
 
+  void PreparePatchedGlobalsDs() {
+    const std::string key = "global\\scripts\\globals.ds";
+    auto it = nodes_.find(key);
+    if (it == nodes_.end()) {
+      return;
+    }
+    std::ifstream in(it->second.host_path, std::ios::binary);
+    if (!in.is_open()) {
+      return;
+    }
+    std::vector<uint8_t> raw((std::istreambuf_iterator<char>(in)),
+                             std::istreambuf_iterator<char>());
+    std::vector<uint8_t> patched;
+    if (!PatchVaGlobalsDs(raw, patched)) {
+      return;
+    }
+    patched_globals_ds_ = std::move(patched);
+    it->second.stat.size = patched_globals_ds_.size();
+    it->second.stat.allocation_size =
+        ((it->second.stat.size + rex::filesystem::kBytesPerSector - 1) /
+         rex::filesystem::kBytesPerSector) *
+        rex::filesystem::kBytesPerSector;
+    auto cit = children_.find("global\\scripts");
+    if (cit != children_.end()) {
+      for (auto& st : cit->second) {
+        if (NormalizeRelKey(st.path) == key) {
+          st.size = it->second.stat.size;
+          st.allocation_size = it->second.stat.allocation_size;
+          break;
+        }
+      }
+    }
+  }
+
   std::filesystem::path root_;
   bool skip_intro_ = false;
   CustomColorsConfig colors_;
+  bool patch_gameplay_mods_ = false;
+  std::vector<uint8_t> patched_globals_ds_;
   std::unordered_map<std::string, Node> nodes_;
   std::unordered_map<std::string, std::vector<rex::filesystem::FileStat>> children_;
   size_t skipped_intros_ = 0;
@@ -624,18 +691,21 @@ std::vector<rex::filesystem::MountSource> BuildModVfsOverlays(
 }
 
 std::shared_ptr<rex::filesystem::IFileSystemProvider> CreateBen10GameProvider(
-    const std::filesystem::path& game_root, bool skip_intro, const CustomColorsConfig& colors) {
+    const std::filesystem::path& game_root, bool skip_intro, const CustomColorsConfig& colors,
+    bool patch_gameplay_mods) {
   std::error_code ec;
   if (!std::filesystem::exists(game_root, ec) || !std::filesystem::is_directory(game_root, ec)) {
     REXLOG_WARN("Ben10VFS: game_root '{}' is not a directory; falling back to default mount",
                 PathToUtf8(game_root));
     return nullptr;
   }
-  auto provider = std::make_shared<FilteredHostFileProvider>(game_root, skip_intro, colors);
+  auto provider = std::make_shared<FilteredHostFileProvider>(game_root, skip_intro, colors,
+                                                             patch_gameplay_mods);
   REXLOG_INFO(
-      "Ben10VFS: mounted filtered VFS over '{}' (skip_intro={} [{} skipped], custom_colors={})",
+      "Ben10VFS: mounted filtered VFS over '{}' (skip_intro={} [{} skipped], custom_colors={}, "
+      "gameplay_mods={})",
       PathToUtf8(game_root), skip_intro ? "on" : "off", provider->SkippedIntroCount(),
-      colors.enabled ? "on" : "off");
+      colors.enabled ? "on" : "off", patch_gameplay_mods ? "on" : "off");
   return provider;
 }
 
