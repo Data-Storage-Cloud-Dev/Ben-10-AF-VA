@@ -14,6 +14,7 @@
 
 #include "app_config.h"
 #include "diagnostics.h"
+#include "discord_rpc.h"
 #include "generated/default/ben10_recomp_init.h"
 #include "gameplay_tweaks.h"
 #include "metrics_overlay.h"
@@ -241,6 +242,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
   rex::Result<void> OnInit() override {
     ben10::ConfigurePhotoMode(resolved_saves_dir_ / "screenshots");
     ben10::ConfigureMetricsOverlay(selected_gpu_name_, config_.overlay_position);
+    if (config_.discord_rpc) { ben10::StartDiscordRichPresence("Ben 10: Alien Force - Vilgax Attacks", "Jogando no PC (ReXGlue)"); }
     auto overlay_res = ben10::RegisterMetricsOverlay(GetUI(), config_.show_overlay);
     if (!overlay_res) {
       REXLOG_WARN("Failed to register metrics overlay: {}", overlay_res.error().GetDescription());
@@ -293,7 +295,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
     if (is_fatal) {
       REXLOG_CRITICAL("Title terminated abnormally: reason={}", reason_name);
       ben10::LogGuestContextIfBound("TitleExit");
-      diag_sink_.LogSessionSummary();
+      ben10::StopDiscordRichPresence();
+    diag_sink_.LogSessionSummary();
       rex::log::Flush();
       rex::app::RequestShutdown(1);
     } else {
@@ -303,6 +306,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
   }
 
   void OnShutdown() override {
+    ben10::StopDiscordRichPresence();
     diag_sink_.LogSessionSummary();
     rex::log::Flush();
     TitleApp::OnShutdown();

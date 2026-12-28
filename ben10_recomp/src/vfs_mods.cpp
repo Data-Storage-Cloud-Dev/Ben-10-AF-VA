@@ -318,6 +318,9 @@ void CollectTexturePatchesFromVaps(std::ifstream& stream, uint64_t file_size, ui
   const RecolorRule alien_omni_rule = MakeRuleFromRgb(colors.omnitrix_r, colors.omnitrix_g,
                                                       colors.omnitrix_b, 72.0f, 155.0f, 0.55f,
                                                       0.65f);
+  const RecolorRule alien_body_rule = MakeRuleFromRgb(colors.alien_tint_r, colors.alien_tint_g,
+                                                      colors.alien_tint_b, 0.0f, 360.0f, 0.22f,
+                                                      0.14f);
 
   for (uint32_t i = 0; i < n_ent; ++i) {
     const uint32_t entry_id = ReadBE32(tbl.data() + i * 12u);
@@ -333,8 +336,12 @@ void CollectTexturePatchesFromVaps(std::ifstream& stream, uint64_t file_size, ui
         active_rule = &jacket_rule;
       } else if (entry_id == kBenOmnitrixTexId) {
         active_rule = &omni_rule;
-      } else if (colors.recolor_alien_omnitrix && IsSharedAlienTexId(entry_id)) {
-        active_rule = &alien_omni_rule;
+      } else if (IsSharedAlienTexId(entry_id)) {
+        if (colors.alien_tint_enabled) {
+          active_rule = &alien_body_rule;
+        } else if (colors.recolor_alien_omnitrix) {
+          active_rule = &alien_omni_rule;
+        }
       }
     } else if (target_kind == VapsTargetKind::kGlobalHudFx) {
       active_rule = &hud_fx_rule;

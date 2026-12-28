@@ -51,6 +51,7 @@ set(BEN10RECOMP_HOST_SOURCES
     src/ben10_recomp_hooks.cpp
     src/app_config.cpp
     src/diagnostics.cpp
+    src/discord_rpc.cpp
     src/metrics_overlay.cpp
     src/photo_mode.cpp
     src/vfs_mods.cpp
@@ -73,7 +74,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.6.0"
+      BEN10_BUILD_VERSION="0.7.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -104,7 +105,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.6.0"
+      BEN10_BUILD_VERSION="0.7.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
@@ -129,7 +130,7 @@ else ()
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.6.0"
+      BEN10_BUILD_VERSION="0.7.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -144,7 +145,7 @@ else ()
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.6.0"
+      BEN10_BUILD_VERSION="0.7.0"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)
