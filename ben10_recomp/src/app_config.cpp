@@ -473,6 +473,8 @@ void NormalizeConfig(AppConfig& cfg) {
 
   std::string op = ToLowerAscii(cfg.overlay_position);
   cfg.overlay_position = (op == "top_right") ? "top_right" : "top_left";
+  std::string lg = ToLowerAscii(cfg.language);
+  cfg.language = (lg == "en" || lg == "es") ? lg : "pt";
   cfg.fov_offset = std::clamp(cfg.fov_offset, -20, 30);
 
   cfg.colors.jacket_r = std::clamp(cfg.colors.jacket_r, 0, 255);
@@ -576,6 +578,7 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
   read_str("overlay_position", cfg.overlay_position);
   read_int("fov_offset", cfg.fov_offset);
   read_bool("discord_rpc", cfg.discord_rpc);
+  read_str("language", cfg.language);
   read_bool("infinite_energy", cfg.infinite_energy);
   read_bool("god_mode", cfg.god_mode);
   read_bool("hardcore_mode", cfg.hardcore_mode);
@@ -678,6 +681,7 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
   write_str("overlay_position", cfg.overlay_position);
   write_int("fov_offset", cfg.fov_offset);
   write_bool("discord_rpc", cfg.discord_rpc);
+  write_str("language", cfg.language);
   write_bool("infinite_energy", cfg.infinite_energy);
   write_bool("god_mode", cfg.god_mode);
   write_bool("hardcore_mode", cfg.hardcore_mode);
