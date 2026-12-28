@@ -14,6 +14,7 @@
 
 #include "app_config.h"
 #include "diagnostics.h"
+#include "discord_rpc.h"
 #include "gameplay_tweaks.h"
 #include "generated/default/ben10_recomp_init.h"
 #include "metrics_overlay.h"
@@ -237,6 +238,11 @@ class Ben10RecompApp : public rex::app::TitleApp {
   rex::Result<void> OnInit() override {
     ben10::ConfigurePhotoMode(resolved_saves_dir_ / "screenshots");
     ben10::ConfigureMetricsOverlay(selected_gpu_name_, config_.overlay_position);
+    if (config_.discord_rpc) {
+      const std::string rpc_state =
+          config_.colors.enabled ? "Visual Personalizado (ReXGlue)" : "Jogando no PC (ReXGlue Native)";
+      ben10::StartDiscordRichPresence("Ben 10: Alien Force - Vilgax Attacks", rpc_state);
+    }
     auto overlay_res = ben10::RegisterMetricsOverlay(GetUI(), config_.show_overlay);
     if (!overlay_res) {
       REXLOG_WARN("Failed to register metrics overlay: {}", overlay_res.error().GetDescription());
@@ -300,6 +306,7 @@ class Ben10RecompApp : public rex::app::TitleApp {
   }
 
   void OnShutdown() override {
+    ben10::StopDiscordRichPresence();
     diag_sink_.LogSessionSummary();
     rex::log::Flush();
     TitleApp::OnShutdown();
