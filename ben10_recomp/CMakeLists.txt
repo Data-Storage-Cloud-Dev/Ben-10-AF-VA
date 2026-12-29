@@ -16,6 +16,9 @@ option(
 
 if (REXSDK_DIR)
   add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
+  if (ANDROID AND EXISTS "${REXSDK_DIR}/cmake/rexglue_android.cmake")
+    include("${REXSDK_DIR}/cmake/rexglue_android.cmake")
+  endif ()
 else ()
   find_package(rexglue 0.16.1 REQUIRED CONFIG)
 endif ()
@@ -93,7 +96,10 @@ if (BEN10_USE_PREGENERATED)
   )
   target_compile_options(ben10_recomp_recompiled PRIVATE ${REXGLUE_RECOMP_OPTIONS})
 
-  if (WIN32)
+  if (ANDROID)
+    # On Android, ReXActivity loads libben10_recomp.so and invokes SDL_main exported by REX_TITLE_APP.
+    add_library(ben10_recomp SHARED src/main.cpp)
+  elseif (WIN32)
     add_executable(ben10_recomp WIN32 src/main.cpp)
   else ()
     add_executable(ben10_recomp src/main.cpp)
@@ -111,7 +117,7 @@ if (BEN10_USE_PREGENERATED)
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi psapi gdi32 user32)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
   endif ()
   if (REXGLUE_SHADER_CACHE_SOURCE)
     target_sources(ben10_recomp PRIVATE ${REXGLUE_SHADER_CACHE_SOURCE})
@@ -122,6 +128,14 @@ if (BEN10_USE_PREGENERATED)
     )
   endif ()
   rexglue_configure_target(ben10_recomp)
+  if (ANDROID AND COMMAND rexglue_add_android_apk)
+    rexglue_add_android_apk(
+      ben10_recomp_apk
+      TARGET ben10_recomp
+      PACKAGE "dev.ben10recomp.vilgaxattacks"
+      LABEL "Ben 10: Alien Force - Vilgax Attacks"
+    )
+  endif ()
 else ()
   rexglue_project(ben10_recomp OUTPUT_DIR generated/default)
 
@@ -136,7 +150,10 @@ else ()
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
 
-  if (WIN32)
+  if (ANDROID)
+    # On Android, ReXActivity loads libben10_recomp.so and invokes SDL_main exported by REX_TITLE_APP.
+    add_library(ben10_recomp SHARED src/main.cpp)
+  elseif (WIN32)
     add_executable(ben10_recomp WIN32 src/main.cpp)
   else ()
     add_executable(ben10_recomp src/main.cpp)
@@ -151,6 +168,6 @@ else ()
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi psapi gdi32 user32)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
   endif ()
 endif ()
