@@ -52,6 +52,7 @@ struct CustomColorsConfig {
   bool recolor_hud_fx = true;
   bool recolor_alien_omnitrix = true;
   bool alien_tint_enabled = false;
+  std::string alien_tint_target = "all";  // "all" or specific VA alien pack e.g. "l_bell_t.xbx"
   int alien_tint_r = 30;
   int alien_tint_g = 150;
   int alien_tint_b = 255;
@@ -81,9 +82,17 @@ struct AppConfig {
   std::string language = "pt";  // "pt", "en", "es"
 
   // Gameplay & Challenge Mods
+  bool show_hud = true;
   bool infinite_energy = false;
   bool god_mode = false;
   bool hardcore_mode = false;
+  float game_speed = 1.0f;       // 0.5..2.0x
+  int damage_multiplier = 1;     // 1, 2, 5, 100 (OHKO)
+  int xp_multiplier = 1;         // 1, 2, 5
+  bool alien_randomizer = false;
+  int photo_filter = 0;          // 0=Original, 1=Noir, 2=Sepia, 3=HighContrast, 4=OmnitrixNight
+  bool speedrun_timer = false;
+  bool achievements_toast = true;
 
   // Non-destructive Runtime Color Customizer (Ben jacket, Omnitrix, HUD & Aliens)
   CustomColorsConfig colors;

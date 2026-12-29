@@ -582,6 +582,18 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
   read_bool("infinite_energy", cfg.infinite_energy);
   read_bool("god_mode", cfg.god_mode);
   read_bool("hardcore_mode", cfg.hardcore_mode);
+  read_bool("show_hud", cfg.show_hud);
+  {
+    int spd = static_cast<int>(cfg.game_speed * 100.0f + 0.5f);
+    read_int("game_speed_pct", spd);
+    cfg.game_speed = std::clamp(spd, 50, 200) / 100.0f;
+  }
+  read_int("damage_multiplier", cfg.damage_multiplier);
+  read_int("xp_multiplier", cfg.xp_multiplier);
+  read_bool("alien_randomizer", cfg.alien_randomizer);
+  read_int("photo_filter", cfg.photo_filter);
+  read_bool("speedrun_timer", cfg.speedrun_timer);
+  read_bool("achievements_toast", cfg.achievements_toast);
 
   read_bool("custom_colors_enabled", cfg.colors.enabled);
   read_int("ben_jacket_r", cfg.colors.jacket_r);
@@ -593,6 +605,7 @@ bool LoadAppConfig(const std::filesystem::path& config_path, AppConfig& out_cfg,
   read_bool("recolor_hud_fx", cfg.colors.recolor_hud_fx);
   read_bool("recolor_alien_omnitrix", cfg.colors.recolor_alien_omnitrix);
   read_bool("alien_tint_enabled", cfg.colors.alien_tint_enabled);
+  read_str("alien_tint_target", cfg.colors.alien_tint_target);
   read_int("alien_tint_r", cfg.colors.alien_tint_r);
   read_int("alien_tint_g", cfg.colors.alien_tint_g);
   read_int("alien_tint_b", cfg.colors.alien_tint_b);
@@ -685,6 +698,14 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
   write_bool("infinite_energy", cfg.infinite_energy);
   write_bool("god_mode", cfg.god_mode);
   write_bool("hardcore_mode", cfg.hardcore_mode);
+  write_bool("show_hud", cfg.show_hud);
+  write_int("game_speed_pct", static_cast<int>(cfg.game_speed * 100.0f + 0.5f));
+  write_int("damage_multiplier", cfg.damage_multiplier);
+  write_int("xp_multiplier", cfg.xp_multiplier);
+  write_bool("alien_randomizer", cfg.alien_randomizer);
+  write_int("photo_filter", cfg.photo_filter);
+  write_bool("speedrun_timer", cfg.speedrun_timer);
+  write_bool("achievements_toast", cfg.achievements_toast);
 
   write_bool("custom_colors_enabled", cfg.colors.enabled);
   write_int("ben_jacket_r", cfg.colors.jacket_r);
@@ -696,6 +717,7 @@ bool SaveAppConfig(const std::filesystem::path& config_path, const AppConfig& in
   write_bool("recolor_hud_fx", cfg.colors.recolor_hud_fx);
   write_bool("recolor_alien_omnitrix", cfg.colors.recolor_alien_omnitrix);
   write_bool("alien_tint_enabled", cfg.colors.alien_tint_enabled);
+  write_str("alien_tint_target", cfg.colors.alien_tint_target);
   write_int("alien_tint_r", cfg.colors.alien_tint_r);
   write_int("alien_tint_g", cfg.colors.alien_tint_g);
   write_int("alien_tint_b", cfg.colors.alien_tint_b);

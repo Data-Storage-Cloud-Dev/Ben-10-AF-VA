@@ -34,6 +34,7 @@
 #include "imgui_impl_win32.h"
 #include "i18n.h"
 #include "mod_devkit.h"
+#include "cd_alien_importer.h"
 #include "save_profiles.h"
 #include "updater.h"
 #include "omnitrix_emblem.h"
@@ -1733,6 +1734,99 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             state.SetToast("Erro: " + err, true, now_sec);
           }
         }
+        ImGui::SameLine();
+        if (ImGui::Button("Exportar Audio (.fsb)")) {
+          state.SyncConfigFromBuffers();
+          const auto game_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
+          const auto out_txt = state.exe_dir / "mods_workspace" / "audio_fsb_catalog.txt";
+          size_t count = 0;
+          std::string err;
+          if (mod_devkit::ExportAudioCatalog(game_root, out_txt, count, err)) {
+            state.SetToast("Catalogo de " + std::to_string(count) + " bancos (.fsb) salvo!", false, now_sec);
+            OpenPathInExplorer(out_txt.parent_path());
+          } else {
+            state.SetToast("Erro audio: " + err, true, now_sec);
+          }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reempacotar Texturas")) {
+          const auto ws = state.exe_dir / "mods_workspace" / "exported_textures";
+          size_t count = 0;
+          std::string err;
+          if (mod_devkit::PackageTextureWorkspaceToMod(ws, state.mods_dir, count, err)) {
+            state.RefreshMods();
+            state.SetToast("Mod custom_textures_pack criado (" + std::to_string(count) + " arquivos)!", false, now_sec);
+          } else {
+            state.SetToast(err, true, now_sec);
+          }
+        }
+
+        ImGui::Spacing();
+        ImGui::BeginChild("##CdReverseImporterCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
+                           "Importador Reverso Cross-Game (Cosmic Destruction -> Vilgax Attacks)");
+        ImGui::Separator();
+        {
+          static std::array<char, 512> cd_extracted_buf{};
+          static bool cd_path_init = false;
+          static int sel_cd_alien = 0;
+          static int sel_va_slot = 0;
+          if (!cd_path_init) {
+            cd_path_init = true;
+            const auto cand = state.exe_dir.parent_path() /
+                              "Ben 10 - Ultimate Alien - Cosmic Destruction" / "extracted";
+            std::error_code ec;
+            if (std::filesystem::exists(cand / "global" / "g_ra.xbx", ec)) {
+              const auto s = ben10::PathToUtf8(cand);
+              std::snprintf(cd_extracted_buf.data(), cd_extracted_buf.size(), "%s", s.c_str());
+            }
+          }
+          ImGui::SetNextItemWidth(std::max(260.0f, ImGui::GetContentRegionAvail().x - 110.0f));
+          ImGui::InputTextWithHint("##CdExtPath", "Pasta extracted/ do Cosmic Destruction",
+                                   cd_extracted_buf.data(), cd_extracted_buf.size());
+          ImGui::SameLine();
+          if (ImGui::Button("Procurar...##CdDir")) {
+            std::filesystem::path picked;
+            if (BrowseForFolder(hwnd, L"Selecione a pasta extracted/ do Cosmic Destruction",
+                                state.exe_dir.parent_path(), picked)) {
+              const auto s = ben10::PathToUtf8(picked);
+              std::snprintf(cd_extracted_buf.data(), cd_extracted_buf.size(), "%s", s.c_str());
+            }
+          }
+          const auto& cd_cat = ben10::GetCdSourceAlienCatalog();
+          const auto& va_slots = ben10::GetVaTargetSlotCatalog();
+          ImGui::SetNextItemWidth(190.0f);
+          if (ImGui::BeginCombo("Alien (CD)##CdAl", cd_cat[sel_cd_alien].display_name)) {
+            for (int i = 0; i < static_cast<int>(cd_cat.size()); ++i) {
+              if (ImGui::Selectable(cd_cat[i].display_name, i == sel_cd_alien)) sel_cd_alien = i;
+            }
+            ImGui::EndCombo();
+          }
+          ImGui::SameLine();
+          ImGui::SetNextItemWidth(160.0f);
+          if (ImGui::BeginCombo("Slot (VA)##VaSl", va_slots[sel_va_slot].display_name)) {
+            for (int i = 0; i < static_cast<int>(va_slots.size()); ++i) {
+              if (ImGui::Selectable(va_slots[i].display_name, i == sel_va_slot)) sel_va_slot = i;
+            }
+            ImGui::EndCombo();
+          }
+          ImGui::SameLine();
+          if (ImGui::Button("Converter Mesh CD -> VA")) {
+            state.SyncConfigFromBuffers();
+            const auto va_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
+            const auto cd_root = std::filesystem::path(cd_extracted_buf.data());
+            const auto r = ben10::ImportCdAlienToVaMod(cd_root, va_root, state.mods_dir,
+                                                       cd_cat[sel_cd_alien], va_slots[sel_va_slot]);
+            if (r.ok) {
+              state.RefreshMods();
+              state.SetToast(r.message, false, now_sec);
+            } else {
+              state.SetToast(r.message, true, now_sec);
+            }
+          }
+        }
+        ImGui::EndChild();
         }
 
         ImGui::SameLine(0.0f, 16.0f);
@@ -2005,9 +2099,35 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui::Checkbox("Aplicar cor do Omnitrix nos simbolos dos Aliens",
                         &state.config.colors.recolor_alien_omnitrix);
         ImGui::Spacing();
-        ImGui::Checkbox("Colorir Pele/Armadura dos Aliens (RGB Livre)",
+        ImGui::Checkbox("Colorir Pele/Armadura dos Aliens (Customizador por Alien)",
                         &state.config.colors.alien_tint_enabled);
         ImGui::BeginDisabled(!state.config.colors.alien_tint_enabled);
+        static constexpr std::pair<const char*, const char*> kVaAliens[] = {
+            {"all", "Todos os 10 Aliens"},
+            {"swampfire", "Swampfire"},
+            {"humungousaur", "Humungousaur"},
+            {"bigchill", "Big Chill"},
+            {"echoecho", "Echo Echo"},
+            {"spidermonkey", "Spidermonkey"},
+            {"chromastone", "Chromastone"},
+            {"jetray", "Jetray"},
+            {"goop", "Goop"},
+            {"cannonbolt", "Cannonbolt"},
+            {"brainstorm", "Brainstorm"},
+        };
+        const char* cur_va_al = "Todos os 10 Aliens";
+        for (const auto& [k, lbl] : kVaAliens) {
+          if (state.config.colors.alien_tint_target == k) { cur_va_al = lbl; break; }
+        }
+        ImGui::SetNextItemWidth(240.0f);
+        if (ImGui::BeginCombo("Alien Alvo##VaAlTgt", cur_va_al)) {
+          for (const auto& [k, lbl] : kVaAliens) {
+            if (ImGui::Selectable(lbl, state.config.colors.alien_tint_target == k)) {
+              state.config.colors.alien_tint_target = k;
+            }
+          }
+          ImGui::EndCombo();
+        }
         float alien_col[3] = {
             state.config.colors.alien_tint_r / 255.0f,
             state.config.colors.alien_tint_g / 255.0f,
@@ -2058,6 +2178,24 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui::Spacing();
         ImGui::Checkbox("Ativar Discord Rich Presence (exibe jogo e status no Discord)",
                         &state.config.discord_rpc);
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
+                           "Avancado: Combate, Filtros, Speedrun & Menu In-Game (F7)");
+        ImGui::Checkbox("Exibir HUD durante Gameplay (F8)", &state.config.show_hud);
+        ImGui::SameLine();
+        ImGui::Checkbox("Alien Randomizer", &state.config.alien_randomizer);
+        ImGui::SetNextItemWidth(220.0f);
+        ImGui::SliderFloat("Velocidade do Jogo", &state.config.game_speed, 0.5f, 2.0f, "%.2fx");
+        static constexpr const char* kPhotoFilters[] = {
+            "Original", "Noir (Cinematografico)", "Retro Sepia", "Alto Contraste", "Omnitrix Night"};
+        ImGui::SetNextItemWidth(220.0f);
+        ImGui::Combo("Filtro Visual (F7)", &state.config.photo_filter, kPhotoFilters, 5);
+        ImGui::Checkbox("Exibir Cronometro Speedrun RTA (F6)", &state.config.speedrun_timer);
+        ImGui::SameLine();
+        ImGui::Checkbox("Pop-ups de Conquistas (Omnitrix Toast)", &state.config.achievements_toast);
+        ImGui::TextDisabled("Dica: aperte F7 dentro do jogo para abrir o Menu Rapido de Mods!");
         ImGui::EndChild();
 
         ImGui::EndTabItem();
