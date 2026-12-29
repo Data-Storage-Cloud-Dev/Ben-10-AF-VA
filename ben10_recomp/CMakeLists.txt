@@ -16,9 +16,6 @@ option(
 
 if (REXSDK_DIR)
   add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
-  if (ANDROID AND EXISTS "${REXSDK_DIR}/cmake/rexglue_android.cmake")
-    include("${REXSDK_DIR}/cmake/rexglue_android.cmake")
-  endif ()
 else ()
   find_package(rexglue 0.16.1 REQUIRED CONFIG)
 endif ()
@@ -78,7 +75,7 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.9.0"
+      BEN10_BUILD_VERSION="1.0.2"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
@@ -96,10 +93,7 @@ if (BEN10_USE_PREGENERATED)
   )
   target_compile_options(ben10_recomp_recompiled PRIVATE ${REXGLUE_RECOMP_OPTIONS})
 
-  if (ANDROID)
-    # On Android, ReXActivity loads libben10_recomp.so and invokes SDL_main exported by REX_TITLE_APP.
-    add_library(ben10_recomp SHARED src/main.cpp)
-  elseif (WIN32)
+  if (WIN32)
     add_executable(ben10_recomp WIN32 src/main.cpp)
   else ()
     add_executable(ben10_recomp src/main.cpp)
@@ -112,12 +106,12 @@ if (BEN10_USE_PREGENERATED)
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.9.0"
+      BEN10_BUILD_VERSION="1.0.2"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_recompiled ben10_recomp_common rex::sdk)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi gdi32 user32)
   endif ()
   if (REXGLUE_SHADER_CACHE_SOURCE)
     target_sources(ben10_recomp PRIVATE ${REXGLUE_SHADER_CACHE_SOURCE})
@@ -128,14 +122,6 @@ if (BEN10_USE_PREGENERATED)
     )
   endif ()
   rexglue_configure_target(ben10_recomp)
-  if (ANDROID AND COMMAND rexglue_add_android_apk)
-    rexglue_add_android_apk(
-      ben10_recomp_apk
-      TARGET ben10_recomp
-      PACKAGE "dev.ben10recomp.vilgaxattacks"
-      LABEL "Ben 10: Alien Force - Vilgax Attacks"
-    )
-  endif ()
 else ()
   rexglue_project(ben10_recomp OUTPUT_DIR generated/default)
 
@@ -145,15 +131,12 @@ else ()
   target_compile_definitions(
     ben10_recomp_common
     PRIVATE
-      BEN10_BUILD_VERSION="0.9.0"
+      BEN10_BUILD_VERSION="1.0.2"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
       REXGLUE_BUILD_CONFIG="$<CONFIG>"
   )
 
-  if (ANDROID)
-    # On Android, ReXActivity loads libben10_recomp.so and invokes SDL_main exported by REX_TITLE_APP.
-    add_library(ben10_recomp SHARED src/main.cpp)
-  elseif (WIN32)
+  if (WIN32)
     add_executable(ben10_recomp WIN32 src/main.cpp)
   else ()
     add_executable(ben10_recomp src/main.cpp)
@@ -163,11 +146,11 @@ else ()
   target_compile_definitions(
     ben10_recomp
     PRIVATE
-      BEN10_BUILD_VERSION="0.9.0"
+      BEN10_BUILD_VERSION="1.0.2"
       BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
   )
   target_link_libraries(ben10_recomp PRIVATE ben10_recomp_common)
   if (WIN32)
-    target_link_libraries(ben10_recomp PRIVATE dxgi psapi)
+    target_link_libraries(ben10_recomp PRIVATE dxgi psapi gdi32 user32)
   endif ()
 endif ()
