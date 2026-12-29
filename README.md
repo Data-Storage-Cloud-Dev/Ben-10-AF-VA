@@ -66,8 +66,16 @@ Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **And
 
 ### Android ARM64 (Experimental)
 1. Instale `ben10_recomp-v0.9.0-android-arm64.apk` das **[Releases](https://github.com/Data-Storage-Cloud-Dev/Ben-10-AF-VA/releases/latest)**.
-2. Ao abrir pela primeira vez, use o botão **Select Folder (SAF)** para importar sua pasta `extracted/` (ou copie manualmente para `/sdcard/Android/data/<package>/files/extracted/`).
+2. Ao abrir pela primeira vez, use o botão **Select Folder (SAF)** para importar sua pasta `extracted/` (ou copie manualmente para `/sdcard/Android/data/dev.ben10recomp.vilgaxattacks/files/extracted/`).
 3. Use um controle Bluetooth/USB-C ou os controles touch virtuais (`[PAD]` no canto superior direito).
+
+---
+
+## Outros Ports da Coleção Ben 10 (Xbox 360 → PC / Linux / Android)
+
+- **[Ben 10 Ultimate Alien: Cosmic Destruction](https://github.com/Data-Storage-Cloud-Dev/Ben-10-Ultimate-Alien-Cosmic-Destruction-NATIVE-PC-PORT)** *(inclui importador local de aliens deste jogo!)*
+- **[Ben 10: Omniverse](https://github.com/Data-Storage-Cloud-Dev/Ben-10-Omniverse-NATIVE-PC-PORT)**
+- **[Guia de Arquivos (`XBOX360-PORT-FILES`)](https://github.com/Data-Storage-Cloud-Dev/XBOX360-PORT-FILES)**
 
 ---
 
