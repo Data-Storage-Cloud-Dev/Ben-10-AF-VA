@@ -1812,7 +1812,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             ImGui::EndCombo();
           }
           ImGui::SameLine();
-          if (ImGui::Button("Converter Mesh CD -> VA")) {
+          auto enable_mod = [&](const std::string& mod_folder) {
+            auto pos = std::find(state.config.enabled_mods.begin(),
+                                 state.config.enabled_mods.end(), mod_folder);
+            if (pos != state.config.enabled_mods.end()) {
+              state.config.enabled_mods.erase(pos);
+            }
+            state.config.enabled_mods.insert(state.config.enabled_mods.begin(), mod_folder);
+          };
+
+          if (ImGui::Button("Importar & Injetar Selecionado (CD -> VA)")) {
             state.SyncConfigFromBuffers();
             const auto va_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
             const auto cd_root = std::filesystem::path(cd_extracted_buf.data());
@@ -1820,10 +1829,119 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                                                        cd_cat[sel_cd_alien], va_slots[sel_va_slot]);
             if (r.ok) {
               state.RefreshMods();
-              state.SetToast(r.message, false, now_sec);
+              enable_mod(r.mod_folder);
+              std::string save_err;
+              ben10::SaveAppConfig(state.config_path, state.config, save_err);
+              state.SetToast(r.message + " (ativado automaticamente!)", false, now_sec);
             } else {
               state.SetToast(r.message, true, now_sec);
             }
+          }
+          ImGui::SameLine();
+          if (ImGui::Button("Importar Todos os 5 Supremos (CD -> VA)")) {
+            state.SyncConfigFromBuffers();
+            const auto va_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
+            const auto cd_root = std::filesystem::path(cd_extracted_buf.data());
+            int ok_cnt = 0;
+            std::string last_err;
+            for (const auto& al : cd_cat) {
+              if (std::strncmp(al.id, "ult_", 4) != 0) continue;
+              const ben10::VaTargetSlotDef* tgt = &va_slots[0];
+              for (const auto& sl : va_slots) {
+                if (std::strcmp(sl.id, al.default_va_slot) == 0) { tgt = &sl; break; }
+              }
+              const auto r = ben10::ImportCdAlienToVaMod(cd_root, va_root, state.mods_dir, al, *tgt);
+              if (r.ok) { enable_mod(r.mod_folder); ++ok_cnt; }
+              else last_err = r.message;
+            }
+            state.RefreshMods();
+            if (ok_cnt > 0) { std::string se; ben10::SaveAppConfig(state.config_path, state.config, se); }
+            state.SetToast(ok_cnt > 0 ? (std::to_string(ok_cnt) + "/5 Supremos injetados e ativados em mods/!")
+                                      : ("Erro: " + last_err),
+                           ok_cnt == 0, now_sec);
+          }
+          ImGui::SameLine();
+          if (ImGui::Button("Importar Rath & Novos Aliens")) {
+            state.SyncConfigFromBuffers();
+            const auto va_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
+            const auto cd_root = std::filesystem::path(cd_extracted_buf.data());
+            int ok_cnt = 0;
+            std::string last_err;
+            for (const auto& al : cd_cat) {
+              if (std::strncmp(al.id, "ult_", 4) == 0) continue;
+              const ben10::VaTargetSlotDef* tgt = &va_slots[0];
+              for (const auto& sl : va_slots) {
+                if (std::strcmp(sl.id, al.default_va_slot) == 0) { tgt = &sl; break; }
+              }
+              const auto r = ben10::ImportCdAlienToVaMod(cd_root, va_root, state.mods_dir, al, *tgt);
+              if (r.ok) { enable_mod(r.mod_folder); ++ok_cnt; }
+              else last_err = r.message;
+            }
+            state.RefreshMods();
+            if (ok_cnt > 0) { std::string se; ben10::SaveAppConfig(state.config_path, state.config, se); }
+            state.SetToast(ok_cnt > 0 ? (std::to_string(ok_cnt) + "/6 novos aliens CD injetados e ativados!")
+                                      : ("Erro: " + last_err),
+                           ok_cnt == 0, now_sec);
+          }
+        }
+        ImGui::EndChild();
+
+        ImGui::Spacing();
+        ImGui::BeginChild("##VaQuickModsCard", ImVec2(0, 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::TextColored(ImVec4(0.24f, 0.96f, 0.44f, 1.00f),
+                           "Presets Rapidos de Mods & Traducao (1 Clique)");
+        ImGui::Separator();
+        if (ImGui::Button("Albedo Completo")) {
+          state.config.colors.enabled = true;
+          state.config.colors.jacket_r = 185; state.config.colors.jacket_g = 22; state.config.colors.jacket_b = 32;
+          state.config.colors.omnitrix_r = 255; state.config.colors.omnitrix_g = 35; state.config.colors.omnitrix_b = 35;
+          state.config.colors.recolor_hud_fx = true;
+          state.config.colors.recolor_alien_omnitrix = true;
+          std::string se; ben10::SaveAppConfig(state.config_path, state.config, se);
+          state.SetToast("Preset Albedo Completo ativado (jaqueta + Omnitrix + HUD + aliens)!", false, now_sec);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Ben 23")) {
+          state.config.colors.enabled = true;
+          state.config.colors.jacket_r = 30; state.config.colors.jacket_g = 120; state.config.colors.jacket_b = 230;
+          state.config.colors.omnitrix_r = 0; state.config.colors.omnitrix_g = 216; state.config.colors.omnitrix_b = 255;
+          state.config.colors.recolor_hud_fx = true;
+          state.config.colors.recolor_alien_omnitrix = true;
+          std::string se; ben10::SaveAppConfig(state.config_path, state.config, se);
+          state.SetToast("Preset Ben 23 ativado!", false, now_sec);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Vilgax / Malware + Hardcore")) {
+          state.config.colors.enabled = true;
+          state.config.colors.jacket_r = 32; state.config.colors.jacket_g = 24; state.config.colors.jacket_b = 28;
+          state.config.colors.omnitrix_r = 255; state.config.colors.omnitrix_g = 35; state.config.colors.omnitrix_b = 35;
+          state.config.colors.recolor_hud_fx = true;
+          state.config.hardcore_mode = true;
+          state.config.god_mode = false;
+          std::string se; ben10::SaveAppConfig(state.config_path, state.config, se);
+          state.SetToast("Preset Vilgax/Malware + Modo Hardcore (50% HP) ativado!", false, now_sec);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Modo Mestre / Treino")) {
+          state.config.infinite_energy = true;
+          state.config.god_mode = true;
+          state.config.hardcore_mode = false;
+          std::string se; ben10::SaveAppConfig(state.config_path, state.config, se);
+          state.SetToast("Modo Mestre / Treino ativado (vida e energia infinitas)!", false, now_sec);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Exportar xbx_str_us.txt -> pt_br.tsv")) {
+          state.SyncConfigFromBuffers();
+          const auto va_root = ben10::ResolvePathRelativeTo(state.exe_dir, state.config.game_root);
+          const auto out_tsv = state.mods_dir / "translations" / "pt_br.tsv";
+          size_t cnt = 0;
+          std::string err;
+          if (ben10::ExportVaStringsTsv(va_root, out_tsv, cnt, err)) {
+            state.SetToast("Exportadas " + std::to_string(cnt) + " strings para mods/translations/pt_br.tsv!", false, now_sec);
+            OpenPathInExplorer(out_tsv.parent_path());
+          } else {
+            state.SetToast(err, true, now_sec);
           }
         }
         ImGui::EndChild();
@@ -2176,6 +2294,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
           state.config.god_mode = false;
         }
         ImGui::Spacing();
+        {
+          static constexpr const char* kGameLangLabels[] = {
+              "Original (Ingles)", "Portugues (PT-BR + pt_br.tsv)", "Espanol (Oficial)",
+              "Francais (Oficial)", "Deutsch (Oficial)", "Italiano (Oficial)"};
+          static constexpr const char* kGameLangCodes[] = {
+              "original", "pt", "es", "fr", "de", "it"};
+          int gl_idx = 0;
+          for (int i = 0; i < 6; ++i) {
+            if (state.config.game_language == kGameLangCodes[i]) { gl_idx = i; break; }
+          }
+          ImGui::SetNextItemWidth(260.0f);
+          if (ImGui::Combo("Idioma dos Textos do Jogo", &gl_idx, kGameLangLabels, 6)) {
+            state.config.game_language = kGameLangCodes[gl_idx];
+          }
+        }
         ImGui::Checkbox("Ativar Discord Rich Presence (exibe jogo e status no Discord)",
                         &state.config.discord_rpc);
         ImGui::Spacing();

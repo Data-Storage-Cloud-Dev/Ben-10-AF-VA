@@ -171,11 +171,109 @@ inline bool ConvertCdMeshToVa(const uint8_t* cd_mesh, size_t cd_len,
   return true;
 }
 
+inline void WriteVapsArchive(const std::vector<uint8_t>& orig_data, const VapsArchive& arch,
+                              const std::vector<std::pair<uint32_t, std::vector<uint8_t>>>& items,
+                              const std::vector<uint32_t>& raw_flags,
+                              std::vector<uint8_t>& out_buf) {
+  const uint32_t ne = static_cast<uint32_t>(items.size());
+  const uint32_t orig_nb = (orig_data.size() >= 0x24u) ? ReadBE32(orig_data.data() + 0x20u) : 0u;
+  uint32_t nb = (orig_nb >= 4u) ? orig_nb
+                                : static_cast<uint32_t>(std::max<size_t>(4u, AlignUp((ne + 3u) / 4u, 4u)));
+  if (ne > nb * 8u) {
+    nb = static_cast<uint32_t>(std::max<size_t>(4u, AlignUp((ne + 3u) / 4u, 4u)));
+  }
+
+  // Group entries by hash bucket (id % nb), matching Papaya's flat VAPS lookup table.
+  std::vector<std::vector<size_t>> buckets(nb);
+  for (size_t i = 0; i < items.size(); ++i) {
+    buckets[items[i].first % nb].push_back(i);
+  }
+  std::vector<size_t> ordered;
+  ordered.reserve(items.size());
+  std::vector<uint32_t> bucket_starts(nb, 0u);
+  for (uint32_t b = 0; b < nb; ++b) {
+    bucket_starts[b] = static_cast<uint32_t>(ordered.size());
+    for (size_t idx : buckets[b]) {
+      ordered.push_back(idx);
+    }
+  }
+
+  const uint32_t boff = 0x20u;
+  const uint32_t eoff = static_cast<uint32_t>(AlignUp(boff + static_cast<size_t>(nb) * 4u, 0x10u));
+  const size_t tbl_start = 0x20u + static_cast<size_t>(eoff);
+  const size_t tbl_end = tbl_start + static_cast<size_t>(ne) * 12u;
+  const size_t hdr_sz = AlignUp(tbl_end, 0x800u);
+
+  // Place payloads at 0x800-aligned offsets after hdr_sz.
+  size_t total = hdr_sz;
+  std::vector<uint32_t> rel_offs(items.size(), 0u);
+  for (size_t i = 0; i < items.size(); ++i) {
+    rel_offs[i] = static_cast<uint32_t>(total - hdr_sz);
+    total = AlignUp(total + items[i].second.size(), 0x800u);
+  }
+  const size_t payload_size = total - hdr_sz;
+
+  out_buf.assign(total, 0u);
+  WriteBE32(out_buf.data() + 0x00u, 0x76617073u);
+  WriteBE32(out_buf.data() + 0x04u, 0x00010003u);
+  WriteBE32(out_buf.data() + 0x08u, ne);
+  WriteBE32(out_buf.data() + 0x0cu, arch.flags);
+  WriteBE32(out_buf.data() + 0x10u, static_cast<uint32_t>(payload_size));
+  WriteBE32(out_buf.data() + 0x14u, arch.u5);
+  WriteBE32(out_buf.data() + 0x18u, arch.u6);
+  WriteBE32(out_buf.data() + 0x1cu, static_cast<uint32_t>(hdr_sz));
+
+  WriteBE32(out_buf.data() + 0x20u, nb);
+  WriteBE32(out_buf.data() + 0x24u, ne);
+  WriteBE32(out_buf.data() + 0x28u, boff);
+  WriteBE32(out_buf.data() + 0x2cu, eoff);
+  WriteBE32(out_buf.data() + 0x30u, 12u);
+  WriteBE32(out_buf.data() + 0x34u, arch.u13);
+  if (orig_data.size() >= 0x40u) {
+    std::memcpy(out_buf.data() + 0x38u, orig_data.data() + 0x38u, 8u);
+  }
+
+  for (uint32_t b = 0; b < nb; ++b) {
+    WriteBE32(out_buf.data() + 0x20u + boff + static_cast<size_t>(b) * 4u, bucket_starts[b]);
+  }
+
+  for (size_t pos = 0; pos < ordered.size(); ++pos) {
+    const size_t idx = ordered[pos];
+    const size_t ent_off = tbl_start + pos * 12u;
+    WriteBE32(out_buf.data() + ent_off + 0u, items[idx].first);
+    const uint32_t rflag = (idx < raw_flags.size()) ? raw_flags[idx] : 0u;
+    const uint32_t packed_sz =
+        (rflag & 0xFF000000u) | (static_cast<uint32_t>(items[idx].second.size()) & 0x00FFFFFFu);
+    WriteBE32(out_buf.data() + ent_off + 4u, packed_sz);
+    WriteBE32(out_buf.data() + ent_off + 8u, rel_offs[idx]);
+    if (!items[idx].second.empty()) {
+      std::memcpy(out_buf.data() + hdr_sz + rel_offs[idx], items[idx].second.data(),
+                  items[idx].second.size());
+    }
+  }
+}
+
+// Converts a CD Xenos texture header (0x90434000=DXT1, 0xA0848000=DXT5) to VA format (1 or 2).
+inline bool ConvertCdTexToVa(const uint8_t* src, size_t len, std::vector<uint8_t>& out_tex) {
+  if (len <= 128u) return false;
+  const uint32_t fmt = ReadBE32(src);
+  uint32_t va_fmt = 0u;
+  if (fmt == 0x90434000u) va_fmt = 1u;       // DXT1
+  else if (fmt == 0xA0848000u) va_fmt = 2u;  // DXT5
+  else return false;
+  out_tex.assign(src, src + len);
+  WriteBE32(out_tex.data(), va_fmt);
+  return true;
+}
+
 }  // namespace cd2va_detail
 
 struct CdImportResult {
   bool ok = false;
   std::string message;
+  std::string mod_folder;
+  size_t levels_patched = 0;
+  size_t textures_injected = 0;
 };
 
 inline CdImportResult ImportCdAlienToVaMod(const std::filesystem::path& cd_extracted,
@@ -202,8 +300,9 @@ inline CdImportResult ImportCdAlienToVaMod(const std::filesystem::path& cd_extra
   }
   std::vector<uint8_t> va_mesh;
   bool found_mesh = false;
+  std::vector<std::pair<uint32_t, std::vector<uint8_t>>> cd_textures;
   for (const auto& bk : cd_outer.entries) {
-    if (bk.id == 4) {
+    if (bk.id == 4u) {
       cd2va_detail::VapsArchive b4;
       if (cd2va_detail::ParseVaps(cd_g, bk.abs_offset, b4)) {
         for (const auto& e : b4.entries) {
@@ -216,7 +315,19 @@ inline CdImportResult ImportCdAlienToVaMod(const std::filesystem::path& cd_extra
           }
         }
       }
-      break;
+    } else if (bk.id == 0u) {
+      cd2va_detail::VapsArchive b0;
+      if (cd2va_detail::ParseVaps(cd_g, bk.abs_offset, b0)) {
+        for (const auto& e : b0.entries) {
+          const size_t sz = e.raw_size & 0x00FFFFFFu;
+          if (e.abs_offset + sz <= cd_g.size()) {
+            std::vector<uint8_t> va_tex;
+            if (cd2va_detail::ConvertCdTexToVa(cd_g.data() + e.abs_offset, sz, va_tex)) {
+              cd_textures.emplace_back(e.id, std::move(va_tex));
+            }
+          }
+        }
+      }
     }
   }
   if (!found_mesh) {
@@ -234,20 +345,158 @@ inline CdImportResult ImportCdAlienToVaMod(const std::filesystem::path& cd_extra
     ofs.write(reinterpret_cast<const char*>(va_mesh.data()),
               static_cast<std::streamsize>(va_mesh.size()));
   }
+
+  // Inject converted mesh into every VA level l_*/l_*_d.xbx containing slot.va_mesh_id,
+  // and inject converted CD Bank 0 DXT1/DXT5 textures into the matching l_*/l_*_t.xbx.
+  size_t levels_patched = 0;
+  size_t textures_total = 0;
+  for (const auto& dir_ent : std::filesystem::directory_iterator(va_extracted, ec)) {
+    if (!dir_ent.is_directory(ec)) continue;
+    const std::string lvl = dir_ent.path().filename().string();
+    if (lvl.size() < 3 || lvl[0] != 'l' || lvl[1] != '_') continue;
+
+    const auto d_path = dir_ent.path() / (lvl + "_d.xbx");
+    const auto t_path = dir_ent.path() / (lvl + "_t.xbx");
+    if (!std::filesystem::exists(d_path, ec)) continue;
+
+    std::vector<uint8_t> d_raw;
+    cd2va_detail::VapsArchive d_arch;
+    if (!cd2va_detail::ReadFileBytes(d_path, d_raw) || !cd2va_detail::ParseVaps(d_raw, 0, d_arch)) {
+      continue;
+    }
+
+    bool has_slot = false;
+    for (const auto& e : d_arch.entries) {
+      if (e.id == slot.va_mesh_id) {
+        has_slot = true;
+        break;
+      }
+    }
+    if (!has_slot) continue;
+
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> d_items;
+    std::vector<uint32_t> d_flags;
+    d_items.reserve(d_arch.entries.size());
+    d_flags.reserve(d_arch.entries.size());
+    for (const auto& e : d_arch.entries) {
+      if (e.id == slot.va_mesh_id) {
+        d_items.emplace_back(e.id, va_mesh);
+        d_flags.push_back(0u);
+      } else {
+        const size_t sz = e.raw_size & 0x00FFFFFFu;
+        const size_t end = std::min(e.abs_offset + sz, d_raw.size());
+        std::vector<uint8_t> orig(d_raw.begin() + static_cast<std::ptrdiff_t>(e.abs_offset),
+                                  d_raw.begin() + static_cast<std::ptrdiff_t>(end));
+        d_items.emplace_back(e.id, std::move(orig));
+        d_flags.push_back(e.raw_size & 0xFF000000u);
+      }
+    }
+    std::vector<uint8_t> d_out;
+    cd2va_detail::WriteVapsArchive(d_raw, d_arch, d_items, d_flags, d_out);
+    const auto out_lvl_dir = mod_dir / lvl;
+    std::filesystem::create_directories(out_lvl_dir, ec);
+    {
+      std::ofstream dof(out_lvl_dir / (lvl + "_d.xbx"), std::ios::binary | std::ios::trunc);
+      dof.write(reinterpret_cast<const char*>(d_out.data()),
+                static_cast<std::streamsize>(d_out.size()));
+    }
+
+    if (!cd_textures.empty() && std::filesystem::exists(t_path, ec)) {
+      std::vector<uint8_t> t_raw;
+      cd2va_detail::VapsArchive t_arch;
+      if (cd2va_detail::ReadFileBytes(t_path, t_raw) && cd2va_detail::ParseVaps(t_raw, 0, t_arch)) {
+        std::unordered_map<uint32_t, size_t> tex_idx;
+        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> t_items;
+        std::vector<uint32_t> t_flags;
+        t_items.reserve(t_arch.entries.size() + cd_textures.size());
+        t_flags.reserve(t_arch.entries.size() + cd_textures.size());
+        for (const auto& e : t_arch.entries) {
+          tex_idx[e.id] = t_items.size();
+          const size_t sz = e.raw_size & 0x00FFFFFFu;
+          const size_t end = std::min(e.abs_offset + sz, t_raw.size());
+          std::vector<uint8_t> orig(t_raw.begin() + static_cast<std::ptrdiff_t>(e.abs_offset),
+                                    t_raw.begin() + static_cast<std::ptrdiff_t>(end));
+          t_items.emplace_back(e.id, std::move(orig));
+          t_flags.push_back(e.raw_size & 0xFF000000u);
+        }
+        size_t injected_here = 0;
+        for (const auto& [tid, tdata] : cd_textures) {
+          if (auto it = tex_idx.find(tid); it != tex_idx.end()) {
+            t_items[it->second].second = tdata;
+            t_flags[it->second] = 0u;
+          } else {
+            tex_idx[tid] = t_items.size();
+            t_items.emplace_back(tid, tdata);
+            t_flags.push_back(0u);
+          }
+          ++injected_here;
+        }
+        std::vector<uint8_t> t_out;
+        cd2va_detail::WriteVapsArchive(t_raw, t_arch, t_items, t_flags, t_out);
+        std::ofstream tof(out_lvl_dir / (lvl + "_t.xbx"), std::ios::binary | std::ios::trunc);
+        tof.write(reinterpret_cast<const char*>(t_out.data()),
+                  static_cast<std::streamsize>(t_out.size()));
+        textures_total = injected_here;
+      }
+    }
+    ++levels_patched;
+  }
+
   {
     std::ofstream mfs(mod_dir / "mod.json", std::ios::trunc);
     mfs << "{\n"
         << "  \"name\": \"[CD Import] " << alien.display_name << " -> " << slot.display_name << "\",\n"
         << "  \"author\": \"Reverse Cross-Game Importer (CD -> VA)\",\n"
-        << "  \"version\": \"1.0.0\",\n"
-        << "  \"description\": \"Mesh 3D convertida do Cosmic Destruction (" << (va_mesh.size() / 1024)
-        << " KB) pronta para o slot " << slot.display_name << ".\"\n"
+        << "  \"version\": \"1.0.3\",\n"
+        << "  \"description\": \"Mesh + " << textures_total << " textura(s) injetadas em "
+        << levels_patched << " fase(s) para o slot " << slot.display_name << ".\"\n"
         << "}\n";
   }
-  res.ok = true;
-  res.message = std::string(alien.display_name) + " convertido (" +
-                std::to_string(va_mesh.size() / 1024) + " KB) em mods/" + mod_name + "/!";
+  res.ok = (levels_patched > 0);
+  res.mod_folder = mod_name;
+  res.levels_patched = levels_patched;
+  res.textures_injected = textures_total;
+  if (levels_patched > 0) {
+    res.message = std::string(alien.display_name) + " -> " + slot.display_name + ": " +
+                  std::to_string(levels_patched) + " fase(s), " + std::to_string(textures_total) +
+                  " textura(s) em mods/" + mod_name + "/!";
+  } else {
+    res.message = "Nenhuma fase VA com o slot " + std::string(slot.display_name) + " encontrada.";
+  }
   return res;
+}
+
+// Exports VA global/scripts/xbx_str_us.txt (0x1BADBABE) to an editable TSV for community PT-BR translation
+inline bool ExportVaStringsTsv(const std::filesystem::path& va_extracted,
+                               const std::filesystem::path& out_tsv,
+                               size_t& out_count, std::string& error_out) {
+  out_count = 0;
+  const auto src = va_extracted / "global" / "scripts" / "xbx_str_us.txt";
+  std::vector<uint8_t> raw;
+  if (!cd2va_detail::ReadFileBytes(src, raw) || raw.size() < 8u ||
+      cd2va_detail::ReadBE32(raw.data()) != 0x1BADBABEu) {
+    error_out = "global/scripts/xbx_str_us.txt invalido ou nao encontrado em extracted/.";
+    return false;
+  }
+  std::error_code ec;
+  if (out_tsv.has_parent_path()) std::filesystem::create_directories(out_tsv.parent_path(), ec);
+  std::ofstream ofs(out_tsv, std::ios::trunc);
+  if (!ofs.is_open()) {
+    error_out = "Falha ao criar arquivo TSV de traducao.";
+    return false;
+  }
+  ofs << "# Formato: TextoOriginal<TAB>TextoTraduzidoPTBR\n";
+  for (size_t at = 4u; at + 8u <= raw.size();) {
+    const uint32_t len = cd2va_detail::ReadBE32(raw.data() + at + 4u);
+    at += 8u;
+    if (len == 0u || len > raw.size() - at) break;
+    std::string s(reinterpret_cast<const char*>(raw.data() + at), len - 1u);
+    at += len;
+    if (s.empty() || s.find('\n') != std::string::npos || s.find('\t') != std::string::npos) continue;
+    ofs << s << "\t" << s << "\n";
+    ++out_count;
+  }
+  return out_count > 0;
 }
 
 }  // namespace ben10

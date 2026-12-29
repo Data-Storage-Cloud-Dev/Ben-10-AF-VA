@@ -7,7 +7,7 @@
 
 Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **Android ARM64**) do jogo de Xbox 360 **Ben 10: Alien Force – Vilgax Attacks** (*Title ID `445007DC`*, Papaya Studio), construído por meio de **recompilação estática PowerPC → C++** com o **[ReXGlue SDK 0.16.1](https://github.com/rexglue/rexglue-sdk)**.
 
-> **Status da Última Build (`v1.0.2`):** Esta versão foi **compilada e validada automaticamente no GitHub Actions**, mas **ainda não foi testada manualmente em gameplay pelo mantenedor**. Caso encontre qualquer problema ao testar, use o botão **Copiar Resumo de Diagnóstico** no Launcher e abra uma Issue com o `logs/latest.log`.
+> **Status da Última Build (`v1.0.3`):** Esta versão foi **compilada e validada automaticamente no GitHub Actions**, mas **ainda não foi testada manualmente em gameplay pelo mantenedor**. Caso encontre qualquer problema ao testar, use o botão **Copiar Resumo de Diagnóstico** no Launcher e abra uma Issue com o `logs/latest.log`.
 
 > **Aviso Legal / Disclaimer:** Este repositório **NÃO contém** nenhuma ISO, `default.xex`, vídeos, áudio, texturas, modelos ou qualquer arquivo protegido por direitos autorais da Cartoon Network, D3Publisher, Papaya Studio ou Microsoft. Você **precisa fornecer os arquivos extraídos da sua própria cópia legal** do jogo de Xbox 360 na pasta `extracted/`.
 
@@ -19,7 +19,12 @@ Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **And
 
 ---
 
-## Funcionalidades (Mods) Disponíveis (`v1.0.2`)
+## Funcionalidades (Mods) Disponíveis (`v1.0.3`)
+
+- **Novidades e Correções da `v1.0.3`:**
+  - **VFS Unificado:** mods em `mods/` agora passam pelo mesmo pipeline do `FilteredHostFileProvider`, garantindo que cores personalizadas, `globals.ds` e traduções funcionem junto com mods ativos.
+  - **Importador `CD -> VA` real (Mesh + Texturas VAPS):** reconstrói arquivos `l_*/l_*_{d,t}.xbx` completos (tabela hash `id % nb` preservada, alinhamento `0x800`) com conversão de texturas Bank 0 (`DXT1/DXT5`), botões em 1 clique para **5 Supremos** e **Rath & Novos Aliens**, e ativação automática.
+  - **Tradução In-Game & Presets Rápidos:** seletor de idioma dos textos (`Original`, `PT-BR` com suporte a `mods/translations/pt_br.tsv`, `ES`, `FR`, `DE`, `IT` oficiais), exportador `xbx_str_us.txt -> pt_br.tsv` e card de presets rápidos (Albedo Completo, Ben 23, Vilgax/Malware + Hardcore, Modo Mestre/Treino).
 
 - **Menu Rápido In-Game (`F2`):** alterne filtros visuais, cronômetro de speedrun e pop-ups de conquistas sem sair do jogo *(100% livre de conflito com `F3`/`F4`/`F7` do ReXGlue)*.
 - **Filtros Visuais em Tempo Real (`F2`):** *Original*, *Noir (Cinematográfico 2.35:1)*, *Retro Sépia (CRT)*, *Alto Contraste* e *Omnitrix Night Vision*.
@@ -57,7 +62,7 @@ Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **And
 ## Instalação Rápida
 
 ### Windows x64
-1. Baixe `ben10_recomp-v1.0.2-windows-x64.zip` na aba **[Releases](https://github.com/Data-Storage-Cloud-Dev/Ben-10-AF-VA/releases/latest)** e extraia em uma pasta.
+1. Baixe `ben10_recomp-v1.0.3-windows-x64.zip` na aba **[Releases](https://github.com/Data-Storage-Cloud-Dev/Ben-10-AF-VA/releases/latest)** e extraia em uma pasta.
 2. Copie os arquivos extraídos da sua própria ISO de Xbox 360 para `extracted/` (deve conter `extracted/default.xex`).
 3. Abra **`Ben10Launcher.exe`**, confirme `[OK] default.xex encontrado` e clique em **JOGAR**.
 
