@@ -459,37 +459,211 @@ class HostFileReader final : public rex::filesystem::IFileReader {
   std::vector<PatchedRegion> patches_;
 };
 
+void AppendBE32(std::vector<uint8_t>& out, uint32_t v) {
+  out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+  out.push_back(static_cast<uint8_t>(v & 0xFFu));
+}
+
+std::shared_ptr<std::vector<uint8_t>> BuildTranslatedGameText(
+    const std::filesystem::path& scripts_dir, const std::filesystem::path& mods_dir,
+    const std::string& game_language) {
+  if (game_language.empty() || game_language == "original") {
+    return nullptr;
+  }
+
+  // Official disc languages map directly to xbx_str_*.txt
+  const char* official_file = nullptr;
+  if (game_language == "es") official_file = "xbx_str_sp.txt";
+  else if (game_language == "fr") official_file = "xbx_str_fr.txt";
+  else if (game_language == "de") official_file = "xbx_str_ge.txt";
+  else if (game_language == "it") official_file = "xbx_str_it.txt";
+
+  if (official_file) {
+    std::ifstream in(scripts_dir / official_file, std::ios::binary | std::ios::ate);
+    if (!in.is_open()) {
+      REXLOG_WARN("GameLang: official language file '{}' not found", official_file);
+      return nullptr;
+    }
+    const auto sz = in.tellg();
+    if (sz <= 8) return nullptr;
+    auto buf = std::make_shared<std::vector<uint8_t>>(static_cast<size_t>(sz));
+    in.seekg(0, std::ios::beg);
+    if (!in.read(reinterpret_cast<char*>(buf->data()), sz)) return nullptr;
+    REXLOG_INFO("GameLang: loaded official '{}' ({} bytes) for '{}'",
+                official_file, buf->size(), game_language);
+    return buf;
+  }
+
+  if (game_language != "pt") {
+    return nullptr;
+  }
+
+  // PT-BR: load US baseline and apply built-in dictionary + optional mods/translations/pt_br.tsv
+  std::ifstream us_in(scripts_dir / "xbx_str_us.txt", std::ios::binary | std::ios::ate);
+  if (!us_in.is_open()) return nullptr;
+  const auto us_sz = us_in.tellg();
+  if (us_sz <= 8) return nullptr;
+  std::vector<uint8_t> us_raw(static_cast<size_t>(us_sz));
+  us_in.seekg(0, std::ios::beg);
+  if (!us_in.read(reinterpret_cast<char*>(us_raw.data()), us_sz)) return nullptr;
+  if (ReadBE32(us_raw.data()) != 0x1BADBABEu) return nullptr;
+
+  std::unordered_map<std::string, std::string> pt_map = {
+      {"NEW GAME", "NOVO JOGO"},
+      {"New Game", "Novo Jogo"},
+      {"CONTINUE", "CONTINUAR"},
+      {"Continue", "Continuar"},
+      {"LOAD GAME", "CARREGAR JOGO"},
+      {"Load Game", "Carregar Jogo"},
+      {"SAVE GAME", "SALVAR JOGO"},
+      {"Save Game", "Salvar Jogo"},
+      {"OPTIONS", "OP\xC7\xD5" "ES"},
+      {"Options", "Op\xE7\xF5" "es"},
+      {"BONUS MATERIALS", "MATERIAIS B\xD4NUS"},
+      {"EXTRAS", "EXTRAS"},
+      {"RESUME", "RETOMAR"},
+      {"Resume", "Retomar"},
+      {"RESTART", "REINICIAR"},
+      {"QUIT", "SAIR"},
+      {"Quit", "Sair"},
+      {"YES", "SIM"},
+      {"Yes", "Sim"},
+      {"NO", "N\xC3O"},
+      {"No", "N\xE3o"},
+      {"BACK", "VOLTAR"},
+      {"Back", "Voltar"},
+      {"OK", "OK"},
+      {"ON", "LIGADO"},
+      {"OFF", "DESLIGADO"},
+      {"PAUSED", "PAUSADO"},
+      {"LOADING...", "CARREGANDO..."},
+      {"SAVING...", "SALVANDO..."},
+      {"PRESS START", "APERTE START"},
+      {"Press START", "Aperte START"},
+      {"GAME OVER", "FIM DE JOGO"},
+      {"MISSION COMPLETE", "MISS\xC3O CONCLU\xCD" "DA"},
+      {"CHECKPOINT REACHED", "CHECKPOINT ALCAN\xC7" "ADO"},
+  };
+
+  if (!mods_dir.empty()) {
+    std::ifstream tsv(mods_dir / "translations" / "pt_br.tsv");
+    std::string line;
+    while (std::getline(tsv, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.empty() || line[0] == '#') continue;
+      const size_t tab = line.find('\t');
+      if (tab == std::string::npos || tab == 0) continue;
+      pt_map[line.substr(0, tab)] = line.substr(tab + 1);
+    }
+  }
+
+  auto out = std::make_shared<std::vector<uint8_t>>();
+  out->reserve(us_raw.size() + 4096u);
+  AppendBE32(*out, 0x1BADBABEu);
+  size_t replaced = 0;
+  for (size_t at = 4u; at + 8u <= us_raw.size();) {
+    const uint32_t key = ReadBE32(us_raw.data() + at);
+    const uint32_t len = ReadBE32(us_raw.data() + at + 4u);
+    at += 8u;
+    if (len == 0u || len > us_raw.size() - at) return nullptr;
+    std::string str(reinterpret_cast<const char*>(us_raw.data() + at), len - 1u);
+    at += len;
+    if (auto it = pt_map.find(str); it != pt_map.end()) {
+      str = it->second;
+      ++replaced;
+    }
+    AppendBE32(*out, key);
+    AppendBE32(*out, static_cast<uint32_t>(str.size() + 1u));
+    out->insert(out->end(), str.begin(), str.end());
+    out->push_back(0u);
+  }
+  REXLOG_INFO("GameLang: built PT-BR in-memory xbx_str_us.txt ({} string(s) translated, {} bytes)",
+              replaced, out->size());
+  return out;
+}
+
 class MemoryFileReader final : public rex::filesystem::IFileReader {
  public:
-  explicit MemoryFileReader(std::vector<uint8_t> data) : data_(std::move(data)) {}
+  explicit MemoryFileReader(std::shared_ptr<const std::vector<uint8_t>> data)
+      : data_(std::move(data)) {}
 
-  rex::u64 GetSize() const override { return data_.size(); }
+  rex::u64 GetSize() const override { return data_ ? data_->size() : 0u; }
 
   rex::Result<size_t> Read(std::span<rex::u8> buffer, rex::u64 offset) override {
-    if (buffer.empty() || offset >= data_.size()) {
+    if (!data_ || buffer.empty() || offset >= data_->size()) {
       return rex::Ok<size_t>(0);
     }
-    const size_t avail = data_.size() - static_cast<size_t>(offset);
+    const size_t avail = data_->size() - static_cast<size_t>(offset);
     const size_t to_copy = std::min(buffer.size(), avail);
-    std::memcpy(buffer.data(), data_.data() + static_cast<size_t>(offset), to_copy);
-    return rex::Ok<size_t>(static_cast<size_t>(to_copy));
+    std::memcpy(buffer.data(), data_->data() + static_cast<size_t>(offset), to_copy);
+    return rex::Ok<size_t>(size_t{to_copy});
   }
 
  private:
-  std::vector<uint8_t> data_;
+  std::shared_ptr<const std::vector<uint8_t>> data_;
 };
 
 class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvider {
  public:
   FilteredHostFileProvider(std::filesystem::path root, bool skip_intro,
-                           const CustomColorsConfig& colors, bool patch_gameplay_mods)
+                           const CustomColorsConfig& colors, bool patch_gameplay_mods,
+                           std::string game_language, std::filesystem::path mods_dir,
+                           const std::vector<std::string>& enabled_mods)
       : root_(std::move(root)),
         skip_intro_(skip_intro),
         colors_(colors),
-        patch_gameplay_mods_(patch_gameplay_mods) {
+        patch_gameplay_mods_(patch_gameplay_mods),
+        game_language_(std::move(game_language)),
+        mods_dir_(std::move(mods_dir)) {
     IndexDirectory("", root_);
+
+    // Fold active mod overlays directly into this provider (lowest -> highest priority)
+    // so live color recoloring, globals.ds patching, and text translation ALL apply to modded files.
+    if (!enabled_mods.empty() && !mods_dir_.empty()) {
+      const auto discovered = ScanModsDirectory(mods_dir_);
+      std::unordered_map<std::string, ModInfo> mod_map;
+      for (const auto& m : discovered) mod_map[m.folder_name] = m;
+
+      size_t priority = 1;
+      for (const auto& folder_name : enabled_mods) {
+        std::error_code ec;
+        const std::filesystem::path mod_path = mods_dir_ / Utf8ToPath(folder_name);
+        if (!std::filesystem::exists(mod_path, ec) || !std::filesystem::is_directory(mod_path, ec)) {
+          REXLOG_WARN("Mods: enabled mod '{}' not found at {}", folder_name, PathToUtf8(mod_path));
+          continue;
+        }
+        if (auto it = mod_map.find(folder_name); it != mod_map.end()) {
+          REXLOG_INFO("Mods: [#{}] Active '{}' v{} by {} ({} asset file(s)) -> {}", priority++,
+                      it->second.name, it->second.version, it->second.author, it->second.file_count,
+                      PathToUtf8(mod_path));
+        } else {
+          REXLOG_INFO("Mods: [#{}] Active '{}' -> {}", priority++, folder_name, PathToUtf8(mod_path));
+        }
+      }
+
+      for (auto it = enabled_mods.rbegin(); it != enabled_mods.rend(); ++it) {
+        std::error_code ec;
+        const std::filesystem::path mod_path = mods_dir_ / Utf8ToPath(*it);
+        if (std::filesystem::exists(mod_path, ec) && std::filesystem::is_directory(mod_path, ec)) {
+          IndexOverlayDirectory("", mod_path);
+        }
+      }
+    }
+
     if (patch_gameplay_mods_) {
       PreparePatchedGlobalsDs();
+    }
+    if (!game_language_.empty() && game_language_ != "original") {
+      if (auto xit = nodes_.find("global\\scripts\\xbx_str_us.txt"); xit != nodes_.end()) {
+        if (auto tr = BuildTranslatedGameText(xit->second.host_path.parent_path(),
+                                              mods_dir_, game_language_)) {
+          translated_xbx_us_ = std::move(tr);
+          UpdateNodeSize("global\\scripts", "global\\scripts\\xbx_str_us.txt",
+                         translated_xbx_us_->size());
+        }
+      }
     }
   }
 
@@ -544,9 +718,14 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
       return rex::Err<std::unique_ptr<rex::filesystem::IFileReader>>(rex::filesystem::BuildError(
           rex::filesystem::FileSystemError::kIsDirectory, "is a directory: " + std::string(path)));
     }
-    if (key == "global\\scripts\\globals.ds" && !patched_globals_ds_.empty()) {
+    if (key == "global\\scripts\\globals.ds" && patched_globals_ds_) {
       std::unique_ptr<rex::filesystem::IFileReader> reader =
           std::make_unique<MemoryFileReader>(patched_globals_ds_);
+      return rex::Ok(std::move(reader));
+    }
+    if (key == "global\\scripts\\xbx_str_us.txt" && translated_xbx_us_) {
+      std::unique_ptr<rex::filesystem::IFileReader> reader =
+          std::make_unique<MemoryFileReader>(translated_xbx_us_);
       return rex::Ok(std::move(reader));
     }
 
@@ -633,6 +812,86 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
     }
   }
 
+  void UpdateNodeSize(const std::string& parent_key, const std::string& key, uint64_t new_size) {
+    const uint64_t alloc =
+        ((new_size + rex::filesystem::kBytesPerSector - 1) / rex::filesystem::kBytesPerSector) *
+        rex::filesystem::kBytesPerSector;
+    if (auto it = nodes_.find(key); it != nodes_.end()) {
+      it->second.stat.size = new_size;
+      it->second.stat.allocation_size = alloc;
+    }
+    if (auto cit = children_.find(parent_key); cit != children_.end()) {
+      for (auto& st : cit->second) {
+        if (NormalizeRelKey(st.path) == key) {
+          st.size = new_size;
+          st.allocation_size = alloc;
+          break;
+        }
+      }
+    }
+  }
+
+  void IndexOverlayDirectory(const std::string& parent_key, const std::filesystem::path& dir_path) {
+    std::error_code ec;
+    auto& child_list = children_[parent_key];
+    for (const auto& entry : std::filesystem::directory_iterator(dir_path, ec)) {
+      const std::string name = PathToUtf8(entry.path().filename());
+      if (name.empty() || name == "." || name == "..") continue;
+      const std::string lower_name = NormalizeRelKey(name);
+      if (parent_key.empty() &&
+          (lower_name == "mod.json" || lower_name == "readme.md" || lower_name == "readme.txt" ||
+           lower_name == "converted_meshes")) {
+        continue;
+      }
+      const std::string rel_path = parent_key.empty() ? name : (parent_key + "\\" + name);
+      const std::string key = NormalizeRelKey(rel_path);
+      const bool is_dir = entry.is_directory(ec);
+      if (is_dir) {
+        if (nodes_.find(key) == nodes_.end()) {
+          rex::filesystem::FileStat st;
+          st.name = name;
+          st.path = rel_path;
+          st.attributes = rex::filesystem::FileAttributes::kDirectory;
+          Node node;
+          node.host_path = entry.path();
+          node.stat = st;
+          nodes_[key] = std::move(node);
+          child_list.push_back(st);
+        }
+        IndexOverlayDirectory(key, entry.path());
+      } else {
+        rex::filesystem::FileStat st;
+        st.name = name;
+        st.path = rel_path;
+        st.attributes = rex::filesystem::FileAttributes::kNormal;
+        st.size = entry.file_size(ec);
+        if (ec) st.size = 0;
+        st.allocation_size =
+            ((st.size + rex::filesystem::kBytesPerSector - 1) / rex::filesystem::kBytesPerSector) *
+            rex::filesystem::kBytesPerSector;
+        auto existing = nodes_.find(key);
+        if (existing != nodes_.end()) {
+          existing->second.host_path = entry.path();
+          existing->second.stat.size = st.size;
+          existing->second.stat.allocation_size = st.allocation_size;
+          for (auto& cst : child_list) {
+            if (NormalizeRelKey(cst.path) == key) {
+              cst.size = st.size;
+              cst.allocation_size = st.allocation_size;
+              break;
+            }
+          }
+        } else {
+          Node node;
+          node.host_path = entry.path();
+          node.stat = st;
+          nodes_[key] = std::move(node);
+          child_list.push_back(st);
+        }
+      }
+    }
+  }
+
   void PreparePatchedGlobalsDs() {
     const std::string key = "global\\scripts\\globals.ds";
     auto it = nodes_.find(key);
@@ -649,29 +908,18 @@ class FilteredHostFileProvider final : public rex::filesystem::IFileSystemProvid
     if (!PatchVaGlobalsDs(raw, patched)) {
       return;
     }
-    patched_globals_ds_ = std::move(patched);
-    it->second.stat.size = patched_globals_ds_.size();
-    it->second.stat.allocation_size =
-        ((it->second.stat.size + rex::filesystem::kBytesPerSector - 1) /
-         rex::filesystem::kBytesPerSector) *
-        rex::filesystem::kBytesPerSector;
-    auto cit = children_.find("global\\scripts");
-    if (cit != children_.end()) {
-      for (auto& st : cit->second) {
-        if (NormalizeRelKey(st.path) == key) {
-          st.size = it->second.stat.size;
-          st.allocation_size = it->second.stat.allocation_size;
-          break;
-        }
-      }
-    }
+    patched_globals_ds_ = std::make_shared<std::vector<uint8_t>>(std::move(patched));
+    UpdateNodeSize("global\\scripts", key, patched_globals_ds_->size());
   }
 
   std::filesystem::path root_;
   bool skip_intro_ = false;
   CustomColorsConfig colors_;
   bool patch_gameplay_mods_ = false;
-  std::vector<uint8_t> patched_globals_ds_;
+  std::string game_language_;
+  std::filesystem::path mods_dir_;
+  std::shared_ptr<const std::vector<uint8_t>> patched_globals_ds_;
+  std::shared_ptr<const std::vector<uint8_t>> translated_xbx_us_;
   std::unordered_map<std::string, Node> nodes_;
   std::unordered_map<std::string, std::vector<rex::filesystem::FileStat>> children_;
   size_t skipped_intros_ = 0;
@@ -719,20 +967,22 @@ std::vector<rex::filesystem::MountSource> BuildModVfsOverlays(
 
 std::shared_ptr<rex::filesystem::IFileSystemProvider> CreateBen10GameProvider(
     const std::filesystem::path& game_root, bool skip_intro, const CustomColorsConfig& colors,
-    bool patch_gameplay_mods) {
+    bool patch_gameplay_mods, const std::string& game_language,
+    const std::filesystem::path& mods_dir, const std::vector<std::string>& enabled_mods) {
   std::error_code ec;
   if (!std::filesystem::exists(game_root, ec) || !std::filesystem::is_directory(game_root, ec)) {
     REXLOG_WARN("Ben10VFS: game_root '{}' is not a directory; falling back to default mount",
                 PathToUtf8(game_root));
     return nullptr;
   }
-  auto provider = std::make_shared<FilteredHostFileProvider>(game_root, skip_intro, colors,
-                                                             patch_gameplay_mods);
+  auto provider = std::make_shared<FilteredHostFileProvider>(
+      game_root, skip_intro, colors, patch_gameplay_mods, game_language, mods_dir, enabled_mods);
   REXLOG_INFO(
-      "Ben10VFS: mounted filtered VFS over '{}' (skip_intro={} [{} skipped], custom_colors={}, "
-      "gameplay_mods={})",
+      "Ben10VFS: mounted unified VFS over '{}' (skip_intro={} [{} skipped], custom_colors={}, "
+      "gameplay_mods={}, game_lang={}, mods={})",
       PathToUtf8(game_root), skip_intro ? "on" : "off", provider->SkippedIntroCount(),
-      colors.enabled ? "on" : "off", patch_gameplay_mods ? "on" : "off");
+      colors.enabled ? "on" : "off", patch_gameplay_mods ? "on" : "off", game_language,
+      enabled_mods.size());
   return provider;
 }
 
