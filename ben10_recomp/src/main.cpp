@@ -257,17 +257,12 @@ class Ben10RecompApp : public rex::app::TitleApp {
   }
 
   rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
-    auto mod_overlays = ben10::BuildModVfsOverlays(resolved_mods_dir_, config_.enabled_mods);
-    if (!mod_overlays.empty()) {
-      auto res = GetTitleRuntime().SetVFSOverlays(std::move(mod_overlays));
-      if (!res) {
-        REXLOG_WARN("Mods: failed to set VFS overlays: {}", res.error().GetDescription());
-      }
-    }
-
     const bool need_gameplay_patch =
         config_.infinite_energy || config_.god_mode || config_.hardcore_mode;
-    if (config_.skip_intro || config_.colors.enabled || need_gameplay_patch) {
+    const bool need_lang_patch =
+        !config_.game_language.empty() && config_.game_language != "original";
+    if (config_.skip_intro || config_.colors.enabled || need_gameplay_patch || need_lang_patch ||
+        !config_.enabled_mods.empty()) {
       std::filesystem::path target_root = resolved_game_root_;
       if (auto cli_root = GetCommandLine().Get("title.game_root"); cli_root && !cli_root->empty()) {
         target_root = ben10::Utf8ToPath(std::string(*cli_root));
@@ -276,9 +271,18 @@ class Ben10RecompApp : public rex::app::TitleApp {
         target_root = ben10::Utf8ToPath(std::string(*old_cli));
       }
 
-      if (auto provider = ben10::CreateBen10GameProvider(target_root, config_.skip_intro,
-                                                         config_.colors, need_gameplay_patch)) {
+      if (auto provider = ben10::CreateBen10GameProvider(
+              target_root, config_.skip_intro, config_.colors, need_gameplay_patch,
+              config_.game_language, resolved_mods_dir_, config_.enabled_mods)) {
         return rex::Ok(std::move(provider));
+      }
+    }
+
+    auto mod_overlays = ben10::BuildModVfsOverlays(resolved_mods_dir_, config_.enabled_mods);
+    if (!mod_overlays.empty()) {
+      auto res = GetTitleRuntime().SetVFSOverlays(std::move(mod_overlays));
+      if (!res) {
+        REXLOG_WARN("Mods: failed to set VFS overlays: {}", res.error().GetDescription());
       }
     }
 

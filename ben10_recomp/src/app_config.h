@@ -79,7 +79,8 @@ struct AppConfig {
   std::string overlay_position = "top_left";  // "top_left", "top_right"
   int fov_offset = 0;                         // -20..+30 degrees added to vertical FOV
   bool discord_rpc = true;
-  std::string language = "pt";  // "pt", "en", "es"
+  std::string language = "pt";            // launcher UI: "pt", "en", "es"
+  std::string game_language = "original"; // in-game text: "original", "pt", "es", "fr", "de", "it"
 
   // Gameplay & Challenge Mods
   bool show_hud = true;
