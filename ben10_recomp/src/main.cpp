@@ -18,6 +18,7 @@
 #include "gameplay_tweaks.h"
 #include "generated/default/ben10_recomp_init.h"
 #include "metrics_overlay.h"
+#include "ingame_mods_ui.h"
 #include "photo_mode.h"
 #include "vfs_mods.h"
 
@@ -241,6 +242,8 @@ class Ben10RecompApp : public rex::app::TitleApp {
   rex::Result<void> OnInit() override {
     ben10::ConfigurePhotoMode(resolved_saves_dir_ / "screenshots");
     ben10::ConfigureMetricsOverlay(selected_gpu_name_, config_.overlay_position);
+    ben10_ingame::ConfigureInitial(config_.photo_filter, config_.speedrun_timer,
+                                   config_.achievements_toast);
     if (config_.discord_rpc) {
       const std::string rpc_state =
           config_.colors.enabled ? "Visual Personalizado (ReXGlue)" : "Jogando no PC (ReXGlue Native)";
