@@ -31,9 +31,20 @@ constexpr uint32_t kVapsOuterKind = 0x00080C00u;
 constexpr uint32_t kVapsTexKindA = 0x00071C00u;
 constexpr uint32_t kVapsTexKindB = 0x000B1C00u;
 
-constexpr std::array<uint32_t, 10> kSharedAlienTexIds = {
-    0x36342382u, 0x46CB9EF2u, 0x5AD24529u, 0xB014D2E6u, 0xB8F20FDEu,
-    0x4BD1BF0Eu, 0x5EB38914u, 0x8EA944D6u, 0x0BD45F3Fu, 0x17B607B8u,
+// Verified diffuse texture IDs (slot 1) for all 10 playable aliens in VA l_bell_t.xbx:
+// Humungousaur, Swampfire, Big Chill (3 parts), Echo Echo, Spidermonkey,
+// Chromastone, Jetray, Goop, Cannonbolt, Brainstorm.
+constexpr std::array<uint32_t, 12> kSharedAlienTexIds = {
+    0x36342382u,  // Humungousaur
+    0x0BD45F3Fu,  // Swampfire
+    0x64692F95u, 0x6CB52F3Eu, 0xCCBF5F6Cu,  // Big Chill
+    0x88B92DC0u,  // Echo Echo
+    0xB014D2E6u,  // Spidermonkey
+    0x5AD24529u,  // Chromastone
+    0x8D3127DEu,  // Jetray
+    0x17B607B8u,  // Goop
+    0x46CB9EF2u,  // Cannonbolt
+    0xE2D28038u,  // Brainstorm
 };
 
 bool IsSharedAlienTexId(uint32_t id) {
@@ -339,7 +350,20 @@ void CollectTexturePatchesFromVaps(std::ifstream& stream, uint64_t file_size, ui
       } else if (entry_id == kBenOmnitrixTexId) {
         active_rule = &omni_rule;
       } else if (IsSharedAlienTexId(entry_id)) {
-        if (colors.alien_tint_enabled) {
+        const auto& tgt = colors.alien_tint_target;
+        const bool match_target =
+            tgt.empty() || tgt == "all" ||
+            (tgt == "humungousaur" && entry_id == 0x36342382u) ||
+            (tgt == "swampfire" && entry_id == 0x0BD45F3Fu) ||
+            (tgt == "bigchill" && (entry_id == 0x64692F95u || entry_id == 0x6CB52F3Eu || entry_id == 0xCCBF5F6Cu)) ||
+            (tgt == "echoecho" && entry_id == 0x88B92DC0u) ||
+            (tgt == "spidermonkey" && entry_id == 0xB014D2E6u) ||
+            (tgt == "chromastone" && entry_id == 0x5AD24529u) ||
+            (tgt == "jetray" && entry_id == 0x8D3127DEu) ||
+            (tgt == "goop" && entry_id == 0x17B607B8u) ||
+            (tgt == "cannonbolt" && entry_id == 0x46CB9EF2u) ||
+            (tgt == "brainstorm" && entry_id == 0xE2D28038u);
+        if (colors.alien_tint_enabled && match_target) {
           active_rule = &alien_body_rule;
         } else if (colors.recolor_alien_omnitrix) {
           active_rule = &alien_omni_rule;
