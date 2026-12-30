@@ -7,7 +7,7 @@
 
 Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **Android ARM64**) do jogo de Xbox 360 **Ben 10: Alien Force – Vilgax Attacks** (*Title ID `445007DC`*, Papaya Studio), construído por meio de **recompilação estática PowerPC → C++** com o **[ReXGlue SDK 0.16.1](https://github.com/rexglue/rexglue-sdk)**.
 
-> **Status da Última Build (`v1.0.4`):** Esta versão foi **compilada e validada automaticamente no GitHub Actions**, mas **ainda não foi testada manualmente em gameplay pelo mantenedor**. Caso encontre qualquer problema ao testar, use o botão **Copiar Resumo de Diagnóstico** no Launcher e abra uma Issue com o `logs/latest.log`.
+> **Status da Última Build (`v1.0.5`):** Esta versão foi **compilada e validada automaticamente no GitHub Actions**, mas **ainda não foi testada manualmente em gameplay pelo mantenedor**. Caso encontre qualquer problema ao testar, use o botão **Copiar Resumo de Diagnóstico** no Launcher e abra uma Issue com o `logs/latest.log`.
 
 > **Aviso Legal / Disclaimer:** Este repositório **NÃO contém** nenhuma ISO, `default.xex`, vídeos, áudio, texturas, modelos ou qualquer arquivo protegido por direitos autorais da Cartoon Network, D3Publisher, Papaya Studio ou Microsoft. Você **precisa fornecer os arquivos extraídos da sua própria cópia legal** do jogo de Xbox 360 na pasta `extracted/`.
 
@@ -19,7 +19,10 @@ Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **And
 
 ---
 
-## Funcionalidades (Mods) Disponíveis (`v1.0.4`)
+## Funcionalidades (Mods) Disponíveis (`v1.0.5`)
+
+- **Novidades da `v1.0.5`:**
+  - Metadados Windows `VERSIONINFO` e manifest `asInvoker` adicionados ao `Ben10Launcher.exe`.
 
 - **Correções da `v1.0.4` (Android & Linux):**
   - **Caminho externo do Android (`XDG_DATA_HOME`):** `GetExecutableDir()` agora usa `XDG_DATA_HOME` / `XDG_CONFIG_HOME` (`/sdcard/Android/data/<package>/files`) em vez de `/proc/self/exe` (`/system/bin`), corrigindo o fechamento em ~1s no Android (`extracted/`, `saves/`, `config.json` e `logs/latest.log` agora são encontrados corretamente).
@@ -66,7 +69,7 @@ Port nativo multiplataforma (**Windows x64**, **Linux x64 / Steam Deck** e **And
 ## Instalação Rápida
 
 ### Windows x64
-1. Baixe `ben10_recomp-v1.0.4-windows-x64.zip` na aba **[Releases](https://github.com/Data-Storage-Cloud-Dev/Ben-10-AF-VA/releases/latest)** e extraia em uma pasta.
+1. Baixe `ben10_recomp-v1.0.5-windows-x64.zip` na aba **[Releases](https://github.com/Data-Storage-Cloud-Dev/Ben-10-AF-VA/releases/latest)** e extraia em uma pasta.
 2. Copie os arquivos extraídos da sua própria ISO de Xbox 360 para `extracted/` (deve conter `extracted/default.xex`).
 3. Abra **`Ben10Launcher.exe`**, confirme `[OK] default.xex encontrado` e clique em **JOGAR**.
 
