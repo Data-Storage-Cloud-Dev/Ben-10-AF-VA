@@ -44,12 +44,20 @@ endif ()
 
 set(BEN10_SHARED_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ben10_recomp/src")
 
-add_executable(
-  Ben10Launcher WIN32
+set(_ben10_launcher_sources
   src/main.cpp
-  src/launcher.rc
   "${BEN10_SHARED_CONFIG_DIR}/app_config.cpp"
 )
+if (WIN32)
+  find_program(_win_rc_compiler NAMES llvm-rc rc HINTS "C:/Program Files/LLVM/bin")
+  if (_win_rc_compiler)
+    set(CMAKE_RC_COMPILER "${_win_rc_compiler}" CACHE FILEPATH "" FORCE)
+    enable_language(RC)
+    list(APPEND _ben10_launcher_sources src/launcher.rc)
+  endif ()
+endif ()
+
+add_executable(Ben10Launcher WIN32 ${_ben10_launcher_sources})
 
 target_include_directories(Ben10Launcher PRIVATE "${BEN10_SHARED_CONFIG_DIR}")
 
