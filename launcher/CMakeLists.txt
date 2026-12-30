@@ -47,6 +47,7 @@ set(BEN10_SHARED_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ben10_recomp/src")
 add_executable(
   Ben10Launcher WIN32
   src/main.cpp
+  src/launcher.rc
   "${BEN10_SHARED_CONFIG_DIR}/app_config.cpp"
 )
 
@@ -59,7 +60,7 @@ target_compile_definitions(
     _UNICODE
     NOMINMAX
     WIN32_LEAN_AND_MEAN
-    BEN10_BUILD_VERSION="1.0.4"
+    BEN10_BUILD_VERSION="1.0.5"
     BEN10_GIT_COMMIT="${BEN10_GIT_COMMIT}"
 )
 
